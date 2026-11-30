@@ -175,8 +175,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:200;height:60px;display:flex;ali
 .pc-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .pc-name{font-size:.82rem;font-weight:600;color:#fff;text-align:center}
 .pc-type{font-size:.66rem;color:var(--muted)}
-.pc-acts{display:flex;gap:5px;opacity:0;transition:opacity .2s}
-.pc:hover .pc-acts{opacity:1}
+.pc-acts{display:flex;gap:6px}
 .pc-btn{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.7);padding:3px 9px;border-radius:4px;font-size:.66rem;cursor:pointer;font-family:'Barlow',sans-serif;transition:all .2s}
 .pc-btn:hover{background:rgba(255,255,255,.17);color:#fff}
 /* NOTIF PANEL */
@@ -467,6 +466,11 @@ let npFilterTab  = 'all';
   await initNavAvatar('mnavProfileAvatar');   // mobile bottom-nav Profile tab
   loadActivity();
   PwdMeter.attach(document.getElementById('newPass'));
+  // Kids profile: settings are for grown-ups (Netflix asks for the profile to be switched)
+  if (typeof XKids !== 'undefined' && XKids.on()) {
+    document.querySelector('.settings-main, main, .main').innerHTML = '<div style="padding:60px 24px;text-align:center"><div style="font-size:2.4rem">🧒</div><h2 style="margin:12px 0 8px">Settings are for adult profiles</h2><p style="color:var(--muted);margin-bottom:20px">You are using a Kids profile. Switch to an adult profile to manage the account.</p><button class="btn-save" onclick="Session.clearProfile();location.href=\'/\'">Switch Profile</button></div>';
+    return;
+  }
   await XPrefs.load(currentUser.id).catch(() => {});
   applyPrefsToUI();
 
