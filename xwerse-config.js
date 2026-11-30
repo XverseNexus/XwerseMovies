@@ -519,7 +519,7 @@ const DB = {
       .eq('user_id', uid)
       .order('watched_at', { ascending: false })
       .limit(limit);
-    return (data || []).map(r => ({ ...r.movies, watchedAt: r.watched_at }));
+    return XKids.list((data || []).map(r => ({ ...r.movies, watchedAt: r.watched_at })));
   },
 
   async addToHistory(uid, movieId) {
@@ -541,8 +541,10 @@ const DB = {
     if (lang)     q = q.eq('language', lang);
     if (featured) q = q.eq('featured', true);
     if (genre)    q = q.contains('genres', [genre]);
-    return q.order('created_at', { ascending: false })
+    const res = await q.order('created_at', { ascending: false })
             .range(page * limit, (page + 1) * limit - 1);
+    if (res && Array.isArray(res.data)) res.data = XKids.list(res.data);
+    return res;
   },
 
   async getAllMovies(limit = 100) {
@@ -554,12 +556,12 @@ const DB = {
     .order('created_at', { ascending: false })
     .limit(limit);
 
-  return data || [];
+  return XKids.list(data || []);
 },
 
   async getMovie(id) {
     const { data } = await getSB().from('movies').select('*').eq('id', id).single();
-    return data;
+    return (data && XKids.on() && !XKids.ok(data)) ? null : data;   // kids profile can't open adult titles by link
   },
 
   async searchMovies(query) {
@@ -568,7 +570,7 @@ const DB = {
       .eq('status', 'active')
       .ilike('title', `%${query}%`)
       .limit(20);
-    return data || [];
+    return XKids.list(data || []);
   },
 
   async getFeatured() {
@@ -578,7 +580,7 @@ const DB = {
       .eq('status', 'active')
       .order('created_at', { ascending: false })
       .limit(7);
-    return data || [];
+    return XKids.list(data || []);
   },
 
   async incrementViews(movieId) {
@@ -637,7 +639,7 @@ const TMDB = {
     for (const [u, ms] of tries) {
       try {
         const r = await fetch(u, { signal: AbortSignal.timeout(ms) });
-        if (r.ok) return r.json();
+        if (r.ok) return XKids.resp(await r.json());
       } catch(e) {}
     }
     return null;
@@ -742,6 +744,26 @@ const TMDB = {
 // ─────────────────────────────────────────────────────────
 //  SESSION HELPERS  (localStorage — persists across tabs + restarts)
 // ─────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────
+//  XKids — Kids profile: only family-friendly titles (Netflix-style). Applied centrally to every TMDB list and every
+//  movies-table query, so Home, Browse and Search all follow it. Anything whose genres are unknown is hidden (safe default).
+// ─────────────────────────────────────────────────
+const XKids = {
+  OK_IDS: [16, 10751, 10762], BAD_IDS: [27, 53, 80, 10752, 9648, 10768],
+  OK_NAMES: ['animation', 'family', 'kids'], BAD_NAMES: ['horror', 'thriller', 'crime', 'war', 'mystery', 'war & politics'],
+  on() { try { const p = Session.getProfile(); return !!(p && p.is_kids); } catch (e) { return false; } },
+  ok(it) {
+    if (!it || it.adult === true) return false;
+    const ids = it.genre_ids;
+    if (Array.isArray(ids) && ids.length) return ids.some(g => this.OK_IDS.includes(g)) && !ids.some(g => this.BAD_IDS.includes(g));
+    const gs = (it.genres || []).map(x => String(typeof x === 'string' ? x : (x && x.name) || '').toLowerCase());
+    if (!gs.length) return false;
+    return gs.some(g => this.OK_NAMES.includes(g)) && !gs.some(g => this.BAD_NAMES.includes(g));
+  },
+  list(arr) { return this.on() && Array.isArray(arr) ? arr.filter(x => this.ok(x)) : arr; },
+  resp(j) { if (this.on() && j && Array.isArray(j.results)) j.results = j.results.filter(x => this.ok(x)); return j; },
+};
+
 const Session = {
   setProfile(profile) {
     localStorage.setItem('xwerse_active_profile', JSON.stringify(profile));
@@ -1085,7 +1107,7 @@ const ML = {
 
   /* ── getData ──────────────────────────────────────────────────
      Full array of saved movie objects for the MyList page.        */
-  getData() { return [...this._data]; },
+  getData() { return XKids.on() ? XKids.list(this._data) : [...this._data]; },
 
   /* ── removeLocal ──────────────────────────────────────────────
      Used by MyList page for optimistic undo — splices without DB. */
