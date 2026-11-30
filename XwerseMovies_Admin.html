@@ -937,7 +937,7 @@ function ptDay(offset) { return new Date(Date.now() + offset * 864e5).toISOStrin
 
 // ── SETTLEMENT & PAYOUTS ────────────────────────────────────────────────
 const ST = { role: null, weeks: [], payouts: [], partners: [], cfg: null, prev: null, payFilter: 'requested', seq: 0 };
-const stM = n => '$' + (Number(n) || 0).toFixed(2);
+const stM = n => { n = Number(n) || 0; return '$' + n.toFixed(n !== 0 && Math.abs(n) < 1 ? 4 : 2); };   // small amounts keep 4 decimals so $0.0024 is not shown as $0.00
 const stD = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const stSun = n => { const d = new Date(); d.setUTCDate(d.getUTCDate() - d.getUTCDay() - 7 * n); return d.toISOString().slice(0, 10); };   // n=0 → last Sunday
 const stToday = () => new Date().toISOString().slice(0, 10);
