@@ -665,7 +665,7 @@ async function deleteProfile(id) {
   const { error } = await DB.deleteViewerProfile(id);
   if (error) { showToast('❌ ' + error.message); return; }
   viewerProfs = viewerProfs.filter(p=>p.id!==id);
-  if (activeProfId() === id) Session.clearProfile();      // deleted the profile in use → "Who's watching" next time
+  if (activeProfId() === id) { Session.clearProfile(); showToast('🗑️ Profile deleted. Pick a profile…'); setTimeout(() => { location.href = '/'; }, 900); return; }   // deleted the profile in use → Who's watching
   if (editingProf === id) closeProfileEdit();
   buildViewerProfs();
   showToast('🗑️ Profile deleted');
