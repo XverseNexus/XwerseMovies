@@ -261,7 +261,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:cen
 <div class="page" id="page-profiles">
   <div style="font-family:'Bebas Neue',cursive;font-size:2.5rem;color:#fff;letter-spacing:2px;text-align:center;margin-bottom:32px">Who's Watching?</div>
   <div class="prof-grid" id="profGrid"></div>
-  <button onclick="window.location.href='/Settings'" style="background:transparent;border:1.5px solid rgba(255,255,255,.38);color:#e5e5e5;padding:9px 34px;font-size:.86rem;font-weight:600;border-radius:4px;cursor:pointer;font-family:'Barlow',sans-serif;transition:border-color .2s" onmouseover="this.style.borderColor='#fff'" onmouseout="this.style.borderColor='rgba(255,255,255,.38)'">Manage Profiles</button>
+  <button onclick="Session.clearProfile();window.location.href='/Settings#profiles'" style="background:transparent;border:1.5px solid rgba(255,255,255,.38);color:#e5e5e5;padding:9px 34px;font-size:.86rem;font-weight:600;border-radius:4px;cursor:pointer;font-family:'Barlow',sans-serif;transition:border-color .2s" onmouseover="this.style.borderColor='#fff'" onmouseout="this.style.borderColor='rgba(255,255,255,.38)'">Manage Profiles</button>
 </div>
 
 <footer style="position:fixed;left:0;right:0;bottom:0;z-index:15;text-align:center;padding:10px 4% 14px;font-size:.7rem;color:rgba(255,255,255,.42);background:linear-gradient(to top,rgba(0,0,0,.55),transparent)">
@@ -382,6 +382,10 @@ async function handleSession(session) {
     // Skip Who's Watching only if THIS user's profile is already saved.
     const savedProfile = Session.getProfile();
     if (savedProfile && savedProfile.userId === uid) {
+      // the saved profile may have been deleted / renamed / switched to Kids on another device → re-check it
+      const fresh = viewers.find(v => v.id === savedProfile.id);
+      if (viewers.length && !fresh) { Session.clearProfile(); await renderProfileSelect(session.user, profile); return; }
+      if (fresh) Session.setProfile({ userId: uid, id: fresh.id, name: fresh.name, avatar_url: fresh.avatar_url, is_kids: fresh.is_kids || false });
       hideLoader();
       window.location.href = (typeof XShare !== 'undefined' ? XShare.afterLoginUrl() : '/Home');
       return;
@@ -622,7 +626,8 @@ async function renderProfileSelect(user, profile) {
   list.forEach((vp, i) => {
     const div = document.createElement('div');
     div.className = 'prof-item';
-    div.innerHTML = `<div class="prof-av" style="background:${colors[i % colors.length]}">${vp.avatar_url ? `<img src="${vp.avatar_url}" onerror="this.remove()">` : ''}<span style="z-index:1">${(vp.name || 'U')[0].toUpperCase()}</span></div><div class="prof-name">${vp.name}${vp.is_kids ? ' 👶' : ''}</div>`;
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    div.innerHTML = `<div class="prof-av" style="background:${colors[i % colors.length]}">${vp.avatar_url ? `<img src="${esc(vp.avatar_url)}" onerror="this.remove()">` : ''}<span style="z-index:1">${esc((vp.name || 'U')[0].toUpperCase())}</span></div><div class="prof-name">${esc(vp.name)}${vp.is_kids ? ' 👶' : ''}</div>`;
     div.onclick = () => {
       // Store userId so handleSession can verify this profile belongs to current user
       Session.setProfile({ userId: user.id, id: vp.id || user.id, name: vp.name, avatar_url: vp.avatar_url, is_kids: vp.is_kids || false });
@@ -632,8 +637,8 @@ async function renderProfileSelect(user, profile) {
   });
   const add=document.createElement('div'); add.className='prof-item';
   add.innerHTML=`<div class="prof-av" style="background:rgba(255,255,255,.06);border:2px dashed rgba(255,255,255,.2)"><span style="font-size:2.2rem;color:rgba(255,255,255,.28)">+</span></div><div class="prof-name">Add Profile</div>`;
-  add.onclick=()=>window.location.href='/Settings';
-  grid.appendChild(add);
+  add.onclick=()=>{ Session.clearProfile(); window.location.href='/Settings#profiles'; };   // grown-up area: leave the Kids profile first
+  if (list.length < 5) grid.appendChild(add);
   showPage('profiles');
 }
 
