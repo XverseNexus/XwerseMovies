@@ -150,13 +150,21 @@ main{padding:88px var(--content-pad) 60px;max-width:960px;margin:0 auto}
 .pp-stat.est b{color:var(--green)}
 .pp-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .pp-code{display:inline-block;background:rgba(255,255,255,.08);border:1px dashed rgba(255,255,255,.3);border-radius:6px;padding:4px 12px;font-weight:800;letter-spacing:2px;color:#fff}
-.pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(min-width:560px){.pp-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}}
+@media(min-width:1000px){.pp-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}}
+.lk-bar{padding:0 0 10px;margin:0 0 4px}
+.lk-bar input{width:100%;background:var(--card2);border:1px solid var(--border);border-radius:8px;color:#fff;padding:10px 12px;font-size:.9rem;font-family:'Barlow',sans-serif}
+.lk-chips{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}
+.lk-chip{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:5px 12px;font-size:.76rem;cursor:pointer;font-family:'Barlow',sans-serif}
+.lk-chip.on{background:var(--red);border-color:var(--red)}
+.lk-cnt{font-size:.72rem;color:var(--muted);margin-left:auto}
 .pp-t{background:var(--card2);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
 .pp-t img{width:100%;aspect-ratio:2/3;object-fit:cover;background:#2a2a2a}
-.pp-t .n{font-size:.78rem;font-weight:700;color:#fff;padding:8px 8px 2px;line-height:1.3}
-.pp-t .m{font-size:.68rem;color:var(--muted);padding:0 8px}
-.pp-t .a{display:flex;gap:6px;padding:8px}
-.pp-t .a button{flex:1;background:rgba(255,255,255,.1);border:none;color:#fff;font-size:.7rem;font-weight:700;padding:7px 4px;border-radius:5px;cursor:pointer;font-family:'Barlow',sans-serif}
+.pp-t .n{font-size:.7rem;font-weight:700;color:#fff;padding:6px 6px 1px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}
+.pp-t .m{font-size:.62rem;color:var(--muted);padding:0 6px}
+.pp-t .a{display:flex;gap:4px;padding:6px}
+.pp-t .a button{flex:1;background:rgba(255,255,255,.1);border:none;color:#fff;font-size:.68rem;font-weight:700;padding:8px 2px;min-width:0;border-radius:5px;cursor:pointer;font-family:'Barlow',sans-serif}
 .pp-t .a button:hover{background:var(--red)}
 table.pp{width:100%;border-collapse:collapse;font-size:.82rem}
 table.pp th{text-align:left;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--border)}
@@ -336,7 +344,10 @@ function renderDash(s) {
     <div class="pp-muted" style="margin:-6px 0 16px">*Estimate only, from counted views. Final amount depends on the real ad revenue and is fixed at the weekly settlement (Sunday). Today's numbers may still change.</div>
 
     <div class="pp-card"><h2>🔗 Your links</h2>
-      <div class="pp-muted" style="margin-bottom:12px">Pick a title, copy your link and share it.</div>
+      <div class="lk-bar">
+        <input id="lkQ" type="search" placeholder="🔍 Search a title…" autocomplete="off" oninput="lkSet('q',this.value)">
+        <div class="lk-chips"><button class="lk-chip" data-t="all" onclick="lkSet('type','all')">All</button><button class="lk-chip" data-t="movie" onclick="lkSet('type','movie')">Films</button><button class="lk-chip" data-t="tv" onclick="lkSet('type','tv')">Series</button><span class="lk-cnt" id="lkCnt"></span></div>
+      </div>
       <div class="pp-grid" id="ppLinks">${TITLES.length ? '' : '<div class="pp-muted">No titles are open for promotion right now. Check back soon.</div>'}</div>
     </div>
 
@@ -387,12 +398,21 @@ async function reqPayout() {
   toast(d && d.ok ? '✅ Request sent. We will check and pay it.' : '❌ ' + ((d && d.error) || 'Could not request'));
   await loadDash();
 }
+const LK = { q: '', type: 'all', shown: 24 };
+function lkSet(k, v) { LK[k] = v; LK.shown = 24; paintLinks(); }
+function lkMore() { LK.shown += 24; paintLinks(); }
 function paintLinks() {
   const g = $('ppLinks'); if (!g || !TITLES.length) return;
-  g.innerHTML = TITLES.map((t, i) => {
-    const m = META[t.media_type + ':' + t.tmdb_id] || {};
-    return `<div class="pp-t"><img loading="lazy" src="${esc(m.poster || '/favicon.png')}" alt=""><div class="n">${esc(m.title || '#' + t.tmdb_id)}</div><div class="m">${t.media_type === 'tv' ? 'Series' : 'Film'}${m.year ? ' · ' + esc(m.year) : ''}</div><div class="a"><button onclick="copyT(${i})">Copy link</button><button onclick="shareT(${i})">WhatsApp</button></div></div>`;
-  }).join('');
+  const q = LK.q.trim().toLowerCase();
+  const rows = TITLES.map((t, i) => ({ t, i, m: META[t.media_type + ':' + t.tmdb_id] || {} }))
+    .filter(x => (LK.type === 'all' || x.t.media_type === LK.type) && (!q || String(x.m.title || '').toLowerCase().includes(q)));
+  const inp = $('lkQ'); if (inp && inp.value !== LK.q) inp.value = LK.q;
+  document.querySelectorAll('.lk-chip').forEach(c => c.classList.toggle('on', c.dataset.t === LK.type));
+  const cnt = $('lkCnt'); if (cnt) cnt.textContent = rows.length + ' / ' + TITLES.length + ' titles';
+  if (!rows.length) { g.innerHTML = '<div class="pp-muted" style="grid-column:1/-1;padding:14px 0">No title matches. Try another name.</div>'; return; }
+  g.innerHTML = rows.slice(0, LK.shown).map(({ t, i, m }) =>
+    `<div class="pp-t"><img loading="lazy" src="${esc(m.poster || '/favicon.png')}" alt=""><div class="n">${esc(m.title || '#' + t.tmdb_id)}</div><div class="m">${t.media_type === 'tv' ? 'Series' : 'Film'}${m.year ? ' · ' + esc(m.year) : ''}</div><div class="a"><button onclick="copyT(${i})">Copy</button><button onclick="shareT(${i})" title="Share on WhatsApp">Share</button></div></div>`).join('')
+    + (rows.length > LK.shown ? `<button class="pp-btn sec" style="grid-column:1/-1" onclick="lkMore()">Show more (${rows.length - LK.shown} left)</button>` : '');
 }
 async function loadMeta(list) {
   await Promise.all(list.map(async t => {
