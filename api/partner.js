@@ -28,9 +28,10 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
 
   try {
-    const user = await C.getUser(req);
-    if (!user) return res.status(401).json({ error: 'Login required' });
     const b = req.body || {};
+    const READ = ['me', 'titles', 'clips', 'stats', 'wallet', 'quiz'].includes(b.action);   // read-only → 30 s user cache
+    const user = await C.getUser(req, { cache: READ });
+    if (!user) return res.status(401).json({ error: 'Login required' });
     if (b.action === 'claim') return res.status(200).json(await claim(user, b));
     if (b.action === 'track') return res.status(200).json(await track(user, b, req));
     if (b.action === 'me') return res.status(200).json(await me(user));
@@ -224,22 +225,25 @@ async function join(user, b) {
 }
 
 async function titles(user) {
-  const p = await myPartner(user);
+  // all independent → one round trip instead of four
+  const [p, cfg0, rows] = await Promise.all([
+    myPartner(user), S.getSettings({ cached: true }),
+    C.sbAll('partner_clips?active=eq.true&select=tmdb_id,media_type', 20000, 'id.asc').catch(() => []),   // table not created yet → no badges
+  ]);
   if (!p) return { titles: [] };
-  const prom = await C.promotable((await S.getSettings()).promo_hosts);
-  // how many promo clips each title has (for the little 🎬 badge)
+  const prom = await C.promotable(cfg0.promo_hosts);
   const cnt = {};
-  try { for (const c of await C.sbAll('partner_clips?active=eq.true&select=tmdb_id,media_type', 20000, 'id.asc')) { const k = c.media_type + ':' + c.tmdb_id; cnt[k] = (cnt[k] || 0) + 1; } } catch (e) { /* table not created yet → no badges */ }
+  for (const c of rows) { const k = c.media_type + ':' + c.tmdb_id; cnt[k] = (cnt[k] || 0) + 1; }
   return { titles: [...prom.values()].filter(t => t.enabled).map(t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, clips: cnt[t.media_type + ':' + t.tmdb_id] || 0 })) };
 }
 
 // Promo clips of ONE promotable title (only for active partners)
 async function clips(user, b) {
-  const p = await myPartner(user);
-  if (!p || p.status !== 'active') return { clips: [] };
-  const tmdb = parseInt(b.tmdb_id, 10); if (!tmdb) return { clips: [] };
+  const tmdb = parseInt(b.tmdb_id, 10);
   const type = b.type === 'tv' ? 'tv' : 'movie';
-  const prom = await C.promotable((await S.getSettings()).promo_hosts);
+  const [p, cfg0] = await Promise.all([myPartner(user), S.getSettings({ cached: true })]);
+  if (!p || p.status !== 'active' || !tmdb) return { clips: [] };
+  const prom = await C.promotable(cfg0.promo_hosts);
   const t = prom.get(type + ':' + tmdb);
   if (!t || !t.enabled) return { clips: [] };
   const r = await C.sb(`partner_clips?tmdb_id=eq.${tmdb}&media_type=eq.${type}&active=eq.true&select=id,name,note,embed_url,download_url&order=sort.asc,id.asc&limit=100`);
@@ -248,21 +252,21 @@ async function clips(user, b) {
 
 // What the partner sees: only counted numbers + a rough estimate — never reasons or limits.
 async function stats(user, b) {
-  const p = await myPartner(user);
-  if (!p) return { joined: false };
   const today = C.utcDay();
   let to = DAY_RE.test(b.to || '') ? b.to : today;
   let from = DAY_RE.test(b.from || '') ? b.from : C.utcDay(new Date(Date.now() - 6 * 864e5));
   if (from > to) from = to;
   if ((new Date(to) - new Date(from)) / 864e5 > 92) from = C.utcDay(new Date(new Date(to).getTime() - 92 * 864e5));
 
-  const [vs, cl, cfg] = await Promise.all([
+  const [p, vs, cl, cfg, lb0] = await Promise.all([
+    myPartner(user),
     C.sbAll(`view_events?partner_id=eq.${user.id}&qualified=eq.true&day=gte.${from}&day=lte.${to}&select=tmdb_id,media_type,country,day`, 30000, 'id.asc'),
     C.sbAll(`partner_clicks?partner_id=eq.${user.id}&created_at=gte.${from}T00:00:00Z&created_at=lte.${to}T23:59:59Z&select=result,created_at`, 30000, 'id.asc'),
-    S.getSettings(),
+    S.getSettings({ cached: true }),
+    S.learnedBase(),
   ]);
-
-  const lb = cfg.est_auto === false ? null : await S.learnedBase();
+  if (!p) return { joined: false };
+  const lb = cfg.est_auto === false ? null : lb0;
   const safety = Math.min(1, Math.max(0.3, +cfg.est_safety || 0.85));
   const rate = (c) => {
     if (lb) return lb.base * (S.wOf(cfg, c)) * safety;            // learned from real settlements, a bit on the low side
@@ -303,8 +307,8 @@ async function walletInfo(user) {
   const pr = await C.sb(`partners?user_id=eq.${user.id}&select=code,status,payout_method,payout_address`);
   const p = Array.isArray(pr.data) ? pr.data[0] : null;
   if (!p) return { joined: false };
-  const cfg = await S.getSettings();
-  const [w, fx] = await Promise.all([S.wallet(user.id, cfg), S.getUsdInr(cfg)]);
+  const cfg = await S.getSettings({ cached: true });
+  const [w, fx] = await Promise.all([S.wallet(user.id, cfg), S.getUsdInr(cfg, { display: true })]);
   return { joined: true, status: p.status, method: p.payout_method, address_masked: maskAddr(p.payout_address),
     wallet: w, rules: { min_usd: cfg.min_usd, min_inr: cfg.min_inr, usd_inr: Math.round(fx.rate * 100) / 100, hold_days: cfg.hold_days } };
 }
