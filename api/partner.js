@@ -37,6 +37,7 @@ module.exports = async function handler(req, res) {
     if (b.action === 'quiz') return res.status(200).json(Q.getQuiz(b.lang));
     if (b.action === 'join') return res.status(200).json(await join(user, b));
     if (b.action === 'titles') return res.status(200).json(await titles(user));
+    if (b.action === 'clips') return res.status(200).json(await clips(user, b));
     if (b.action === 'stats') return res.status(200).json(await stats(user, b));
     if (b.action === 'wallet') return res.status(200).json(await walletInfo(user));
     if (b.action === 'payout_save') return res.status(200).json(await payoutSave(user, b));
@@ -226,7 +227,23 @@ async function titles(user) {
   const p = await myPartner(user);
   if (!p) return { titles: [] };
   const prom = await C.promotable((await S.getSettings()).promo_hosts);
-  return { titles: [...prom.values()].filter(t => t.enabled).map(t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title })) };
+  // how many promo clips each title has (for the little 🎬 badge)
+  const cnt = {};
+  try { for (const c of await C.sbAll('partner_clips?active=eq.true&select=tmdb_id,media_type', 20000, 'id.asc')) { const k = c.media_type + ':' + c.tmdb_id; cnt[k] = (cnt[k] || 0) + 1; } } catch (e) { /* table not created yet → no badges */ }
+  return { titles: [...prom.values()].filter(t => t.enabled).map(t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, clips: cnt[t.media_type + ':' + t.tmdb_id] || 0 })) };
+}
+
+// Promo clips of ONE promotable title (only for active partners)
+async function clips(user, b) {
+  const p = await myPartner(user);
+  if (!p || p.status !== 'active') return { clips: [] };
+  const tmdb = parseInt(b.tmdb_id, 10); if (!tmdb) return { clips: [] };
+  const type = b.type === 'tv' ? 'tv' : 'movie';
+  const prom = await C.promotable((await S.getSettings()).promo_hosts);
+  const t = prom.get(type + ':' + tmdb);
+  if (!t || !t.enabled) return { clips: [] };
+  const r = await C.sb(`partner_clips?tmdb_id=eq.${tmdb}&media_type=eq.${type}&active=eq.true&select=id,name,note,embed_url,download_url&order=sort.asc,id.asc&limit=100`);
+  return { clips: Array.isArray(r.data) ? r.data : [] };
 }
 
 // What the partner sees: only counted numbers + a rough estimate — never reasons or limits.
