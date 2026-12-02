@@ -1254,7 +1254,7 @@ async function clAdd() {
   const v = document.getElementById('clTitle').value; if (!v) { showToast('❌ Search and choose a movie first'); return; }
   const [mt, id] = v.split(':');
   const d = await partnerApi({ action: 'clip_save', media_type: mt, tmdb_id: id, name: document.getElementById('clName').value, note: document.getElementById('clNote').value, embed_url: document.getElementById('clEmbed').value, download_url: document.getElementById('clDl').value });
-  if (d && d.ok) { ['clName', 'clNote', 'clEmbed', 'clDl'].forEach(i => document.getElementById(i).value = '');   // movie stays selected for the next clip showToast('✅ Clip added'); clLoad(); }
+  if (d && d.ok) { ['clName', 'clNote', 'clEmbed', 'clDl'].forEach(i => document.getElementById(i).value = ''); showToast('✅ Clip added'); clLoad(); }
 }
 async function clSet(id, active) { const d = await partnerApi({ action: 'clip_set', id, active }); if (d && d.ok) clLoad(); }
 async function clDel(id) { if (!confirm('Delete this clip?')) return; const d = await partnerApi({ action: 'clip_delete', id }); if (d && d.ok) { showToast('🗑️ Deleted'); clLoad(); } }
