@@ -159,6 +159,21 @@ main{padding:88px var(--content-pad) 60px;max-width:960px;margin:0 auto}
 .lk-chip{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:5px 12px;font-size:.76rem;cursor:pointer;font-family:'Barlow',sans-serif}
 .lk-chip.on{background:var(--red);border-color:var(--red)}
 .lk-cnt{font-size:.72rem;color:var(--muted);margin-left:auto}
+.pp-t .pic{position:relative;cursor:pointer}
+.pp-t .bd{position:absolute;left:5px;bottom:5px;background:rgba(0,0,0,.78);color:#fff;font-size:.62rem;font-weight:700;padding:2px 6px;border-radius:999px}
+.pp-t .n{cursor:pointer}
+.sh-bg{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:1000;display:flex;align-items:flex-end;justify-content:center}
+.sh{background:var(--card);width:100%;max-width:640px;max-height:88vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:16px 16px 22px;border:1px solid var(--border)}
+@media(min-width:700px){.sh-bg{align-items:center}.sh{border-radius:16px}}
+.sh h3{font-size:1.05rem;margin:0 0 2px;color:#fff}
+.sh .x{float:right;background:rgba(255,255,255,.1);border:none;color:#fff;width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:1rem}
+.sh-row{display:flex;gap:8px;margin:12px 0 4px}
+.sh-row button,.cl-a button,.cl-a a{flex:1;text-align:center;background:rgba(255,255,255,.1);border:none;color:#fff;font-size:.8rem;font-weight:700;padding:10px 6px;border-radius:7px;cursor:pointer;font-family:'Barlow',sans-serif;text-decoration:none;display:block}
+.sh-row button:hover,.cl-a button:hover,.cl-a a:hover{background:var(--red)}
+.cl{background:var(--card2);border-radius:10px;padding:12px;margin-top:10px}
+.cl b{color:#fff;font-size:.9rem}.cl .nt{font-size:.74rem;color:var(--muted);margin-top:2px}
+.cl-a{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.cl iframe{width:100%;aspect-ratio:16/9;max-height:56vh;border:0;border-radius:8px;background:#000;margin-top:10px}
 .pp-t{background:var(--card2);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
 .pp-t img{width:100%;aspect-ratio:2/3;object-fit:cover;background:#2a2a2a}
 .pp-t .n{font-size:.7rem;font-weight:700;color:#fff;padding:6px 6px 1px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}
@@ -255,6 +270,40 @@ async function copy(txt) {
   toast('✅ Link copied');
 }
 function copyT(i) { copy(linkFor(TITLES[i])); }
+// ── title sheet: link + promo clips (preview / download) ──
+let SHEET = null;
+async function openT(i) {
+  const t = TITLES[i], m = META[t.media_type + ':' + t.tmdb_id] || {};
+  SHEET = i;
+  const bg = document.createElement('div'); bg.className = 'sh-bg'; bg.id = 'shBg';
+  bg.onclick = (e) => { if (e.target === bg) closeT(); };
+  bg.innerHTML = `<div class="sh"><button class="x" onclick="closeT()" aria-label="Close">✕</button><h3>${esc(m.title || '#' + t.tmdb_id)}</h3><div class="pp-muted">${t.media_type === 'tv' ? 'Series' : 'Film'}${m.year ? ' · ' + esc(m.year) : ''}</div>
+    <div class="sh-row"><button onclick="copyT(${i})">📋 Copy link</button><button onclick="shareT(${i})">💬 Share on WhatsApp</button></div>
+    <h3 style="margin-top:18px">🎬 Promo clips</h3><div class="pp-muted">Best moments of this title. Download a clip, post it, and add your link in the caption.</div>
+    <div id="shClips"><div class="skel" style="height:70px;margin-top:10px"></div></div></div>`;
+  document.body.appendChild(bg); document.body.style.overflow = 'hidden';
+  const d = await api({ action: 'clips', tmdb_id: t.tmdb_id, type: t.media_type });
+  const box = document.getElementById('shClips'); if (!box || SHEET !== i) return;
+  CLIPS = (d && d.clips) || [];
+  box.innerHTML = CLIPS.length ? CLIPS.map((c, k) => `<div class="cl"><b>${esc(c.name)}</b>${c.note ? `<div class="nt">${esc(c.note)}</div>` : ''}<div id="clv${k}"></div>
+      <div class="cl-a">${c.embed_url ? `<button onclick="clPlay(${k})">▶ Preview</button>` : ''}${c.download_url ? `<a href="${esc(c.download_url)}" target="_blank" rel="noopener noreferrer">⬇ Download</a>` : ''}<button onclick="clCaption(${i})">📝 Copy caption</button></div></div>`).join('')
+    : '<div class="pp-muted" style="margin-top:10px">No clips for this title yet. You can still share your link above. New clips appear here automatically.</div>';
+}
+let CLIPS = [];
+function clPlay(k) {
+  const c = CLIPS[k], el = document.getElementById('clv' + k); if (!c || !el) return;
+  if (el.firstChild) { el.innerHTML = ''; return; }   // second tap closes the preview
+  const f = document.createElement('iframe');
+  f.src = c.embed_url; f.allowFullscreen = true; f.loading = 'lazy'; f.referrerPolicy = 'no-referrer';
+  f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');   // no popups, no top navigation
+  f.allow = 'autoplay; fullscreen; picture-in-picture';
+  el.appendChild(f);
+}
+function clCaption(i) {
+  const t = TITLES[i], m = META[t.media_type + ':' + t.tmdb_id] || {};
+  copy(`🎬 ${m.title || 'This movie'}: watch it FREE on XwerseMovies\n👉 ${linkFor(t)}`);
+}
+function closeT() { SHEET = null; const b = document.getElementById('shBg'); if (b) b.remove(); document.body.style.overflow = ''; }
 function shareT(i) {
   const t = TITLES[i], m = META[t.media_type + ':' + t.tmdb_id] || {};
   const text = `Watch ${m.title || 'this'} free on XwerseMovies: ${linkFor(t)}`;
@@ -411,7 +460,7 @@ function paintLinks() {
   const cnt = $('lkCnt'); if (cnt) cnt.textContent = rows.length + ' / ' + TITLES.length + ' titles';
   if (!rows.length) { g.innerHTML = '<div class="pp-muted" style="grid-column:1/-1;padding:14px 0">No title matches. Try another name.</div>'; return; }
   g.innerHTML = rows.slice(0, LK.shown).map(({ t, i, m }) =>
-    `<div class="pp-t"><img loading="lazy" src="${esc(m.poster || '/favicon.png')}" alt=""><div class="n">${esc(m.title || '#' + t.tmdb_id)}</div><div class="m">${t.media_type === 'tv' ? 'Series' : 'Film'}${m.year ? ' · ' + esc(m.year) : ''}</div><div class="a"><button onclick="copyT(${i})">Copy</button><button onclick="shareT(${i})" title="Share on WhatsApp">Share</button></div></div>`).join('')
+    `<div class="pp-t"><div class="pic" onclick="openT(${i})"><img loading="lazy" src="${esc(m.poster || '/favicon.png')}" alt="">${t.clips ? `<span class="bd">🎬 ${t.clips}</span>` : ''}</div><div class="n" onclick="openT(${i})">${esc(m.title || '#' + t.tmdb_id)}</div><div class="m">${t.media_type === 'tv' ? 'Series' : 'Film'}${m.year ? ' · ' + esc(m.year) : ''}</div><div class="a"><button onclick="copyT(${i})">Copy</button><button onclick="shareT(${i})" title="Share on WhatsApp">Share</button></div></div>`).join('')
     + (rows.length > LK.shown ? `<button class="pp-btn sec" style="grid-column:1/-1" onclick="lkMore()">Show more (${rows.length - LK.shown} left)</button>` : '');
 }
 async function loadMeta(list) {
