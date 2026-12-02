@@ -20,6 +20,7 @@
 <meta name="twitter:title" content="Admin Panel — XwerseMovies">
 <meta name="twitter:description" content="XwerseMovies internal admin panel.">
 <meta name="twitter:image" content="https://xwersemovies.bond/og-image.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
@@ -259,6 +260,12 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
   .logo{font-size:1.25rem}
   .logo sub{display:none}
 }
+
+.cl-pick{position:relative}
+.cl-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:50;background:#1c1c1c;border:1px solid rgba(255,255,255,.18);border-radius:10px;max-height:260px;overflow-y:auto;box-shadow:0 12px 30px rgba(0,0,0,.6)}
+.cl-menu div{padding:9px 12px;cursor:pointer;font-size:.85rem;border-bottom:1px solid rgba(255,255,255,.05);color:#fff}
+.cl-menu div:hover,.cl-menu div.on{background:#E50914}
+.cl-menu .cl-none{color:rgba(255,255,255,.5);cursor:default}.cl-menu .cl-none:hover{background:none}
 </style>
 </head>
 <body>
@@ -718,10 +725,14 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
       </div>
 
       <div class="fc" style="margin-bottom:16px">
-        <div class="fc-title"><div class="fc-ico">🎞️</div> Promo clips (best moments for partners)</div>
+        <div class="fc-title"><div class="fc-ico">🎞️</div> Best moments (high-retention clips for partners)</div>
         <div style="font-size:.8rem;color:rgba(255,255,255,.55);margin-bottom:12px;line-height:1.6">Add the best-retention moments of a title. Partners tap the title in their dashboard, preview the clip and download it for promotion. Paste the <b>embed link</b> (preview) and/or the <b>download link</b>. Both must start with https://. Admin and moderators can add or remove clips.</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
-          <select id="clTitle" class="fi"></select>
+          <div class="cl-pick">
+            <input id="clSearch" class="fi" autocomplete="off" placeholder="🔍 Search movie… (tap to choose)" onfocus="clOpen(true)" oninput="clFilter()" onkeydown="clKey(event)">
+            <input type="hidden" id="clTitle">
+            <div id="clMenu" class="cl-menu" style="display:none"></div>
+          </div>
           <input id="clName" class="fi" maxlength="80" placeholder="Clip name (e.g. Climax fight)">
           <input id="clNote" class="fi" maxlength="160" placeholder="Note for partner (optional, e.g. 0:45, vertical)">
           <input id="clEmbed" class="fi" placeholder="Embed link (File Moon) https://…">
@@ -1200,9 +1211,8 @@ async function clLoad() {
   const t = await partnerApi({ action: 'titles_list' }), c = await partnerApi({ action: 'clips_list' });
   if (!t || !c) return;
   _clTitles = t.titles.filter(x => x.enabled);
-  const sel = document.getElementById('clTitle'), keep = sel.value;
-  sel.innerHTML = _clTitles.map(x => '<option value="' + x.media_type + ':' + x.tmdb_id + '">' + ptEsc(x.title || ('#' + x.tmdb_id)) + '</option>').join('');
-  if (keep) sel.value = keep;
+  _clTitles.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+  clFilter(true);
   const name = (k) => { const x = _clTitles.find(y => y.media_type + ':' + y.tmdb_id === k); return x ? (x.title || k) : k; };
   const el = document.getElementById('clList');
   if (!c.clips.length) { el.innerHTML = '<div style="color:var(--muted)">No clips yet.</div>'; return; }
@@ -1216,11 +1226,35 @@ async function clLoad() {
       '<button class="tab-btn" onclick="clDel(' + x.id + ')">Delete</button></div>';
   }).join('');
 }
+let _clIdx = -1, _clShown = [];
+function clOpen(on) { const m = document.getElementById('clMenu'); m.style.display = on ? 'block' : 'none'; if (on) clFilter(); }
+function clFilter(quiet) {
+  const q = (document.getElementById('clSearch').value || '').trim().toLowerCase();
+  _clShown = _clTitles.filter(x => !q || String(x.title || '').toLowerCase().includes(q) || String(x.tmdb_id).includes(q));
+  _clIdx = -1;
+  const m = document.getElementById('clMenu');
+  m.innerHTML = _clShown.length ? _clShown.map((x, i) => '<div data-i="' + i + '">' + ptEsc(x.title || ('#' + x.tmdb_id)) + ' <span style="color:rgba(255,255,255,.4);font-size:.72rem">' + (x.media_type === 'tv' ? 'Series' : 'Film') + '</span></div>').join('') : '<div class="cl-none">No promotable title matches</div>';
+  m.querySelectorAll('[data-i]').forEach(d => d.onmousedown = (e) => { e.preventDefault(); clPick(+d.dataset.i); });
+  if (!quiet && m.style.display === 'none') m.style.display = 'block';
+}
+function clPick(i) {
+  const x = _clShown[i]; if (!x) return;
+  document.getElementById('clTitle').value = x.media_type + ':' + x.tmdb_id;
+  document.getElementById('clSearch').value = x.title || ('#' + x.tmdb_id);
+  clOpen(false);
+}
+function clKey(e) {
+  const m = document.getElementById('clMenu'), items = m.querySelectorAll('[data-i]');
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); clOpen(true); _clIdx = Math.max(0, Math.min(items.length - 1, _clIdx + (e.key === 'ArrowDown' ? 1 : -1))); items.forEach((d, i) => d.classList.toggle('on', i === _clIdx)); if (items[_clIdx]) items[_clIdx].scrollIntoView({ block: 'nearest' }); }
+  else if (e.key === 'Enter') { e.preventDefault(); clPick(_clIdx >= 0 ? _clIdx : 0); }
+  else if (e.key === 'Escape') clOpen(false);
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.cl-pick')) { const m = document.getElementById('clMenu'); if (m) m.style.display = 'none'; } });
 async function clAdd() {
-  const v = document.getElementById('clTitle').value; if (!v) { showToast('❌ No promotable title yet'); return; }
+  const v = document.getElementById('clTitle').value; if (!v) { showToast('❌ Search and choose a movie first'); return; }
   const [mt, id] = v.split(':');
   const d = await partnerApi({ action: 'clip_save', media_type: mt, tmdb_id: id, name: document.getElementById('clName').value, note: document.getElementById('clNote').value, embed_url: document.getElementById('clEmbed').value, download_url: document.getElementById('clDl').value });
-  if (d && d.ok) { ['clName', 'clNote', 'clEmbed', 'clDl'].forEach(i => document.getElementById(i).value = ''); showToast('✅ Clip added'); clLoad(); }
+  if (d && d.ok) { ['clName', 'clNote', 'clEmbed', 'clDl'].forEach(i => document.getElementById(i).value = '');   // movie stays selected for the next clip showToast('✅ Clip added'); clLoad(); }
 }
 async function clSet(id, active) { const d = await partnerApi({ action: 'clip_set', id, active }); if (d && d.ok) clLoad(); }
 async function clDel(id) { if (!confirm('Delete this clip?')) return; const d = await partnerApi({ action: 'clip_delete', id }); if (d && d.ok) { showToast('🗑️ Deleted'); clLoad(); } }
