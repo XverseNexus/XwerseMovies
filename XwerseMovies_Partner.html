@@ -19,6 +19,7 @@
 <meta name="twitter:description" content="Share XwerseMovies titles and earn a share of real Voe ad revenue.">
 <meta name="twitter:image" content="https://xwersemovies.bond/og-image.png">
 <script>/* SW update → auto-reload */if('serviceWorker'in navigator){var _xvR=!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',function(){if(!_xvR){_xvR=true;location.reload();}});}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.json">
@@ -279,7 +280,7 @@ async function openT(i) {
   bg.onclick = (e) => { if (e.target === bg) closeT(); };
   bg.innerHTML = `<div class="sh"><button class="x" onclick="closeT()" aria-label="Close">✕</button><h3>${esc(m.title || '#' + t.tmdb_id)}</h3><div class="pp-muted">${t.media_type === 'tv' ? 'Series' : 'Film'}${m.year ? ' · ' + esc(m.year) : ''}</div>
     <div class="sh-row"><button onclick="copyT(${i})">📋 Copy link</button><button onclick="shareT(${i})">💬 Share on WhatsApp</button></div>
-    <h3 style="margin-top:18px">🎬 Promo clips</h3><div class="pp-muted">Best moments of this title. Download a clip, post it, and add your link in the caption.</div>
+    <h3 style="margin-top:18px">🎬 Best moments</h3><div class="pp-muted">High-retention clips of this title. Download one, post it, and add your link in the caption.</div>
     <div id="shClips"><div class="skel" style="height:70px;margin-top:10px"></div></div></div>`;
   document.body.appendChild(bg); document.body.style.overflow = 'hidden';
   const d = await api({ action: 'clips', tmdb_id: t.tmdb_id, type: t.media_type });
@@ -439,13 +440,13 @@ function payoutCard() {
 async function savePayout() {
   const d = await api({ action: 'payout_save', method: $('pMethod').value, address: $('pAddr').value });
   toast(d && d.ok ? '✅ Payout details saved' : '❌ ' + ((d && d.error) || 'Could not save'));
-  if (d && d.ok) { await loadDash(); }
+  if (d && d.ok) { await loadDash({ fresh: true, wallet: true }); }
 }
 async function reqPayout() {
   if (!confirm('Request payout of your full available balance?')) return;
   const d = await api({ action: 'payout_request' });
   toast(d && d.ok ? '✅ Request sent. We will check and pay it.' : '❌ ' + ((d && d.error) || 'Could not request'));
-  await loadDash();
+  await loadDash({ fresh: true, wallet: true });
 }
 const LK = { q: '', type: 'all', shown: 24 };
 function lkSet(k, v) { LK[k] = v; LK.shown = 24; paintLinks(); }
@@ -463,6 +464,9 @@ function paintLinks() {
     `<div class="pp-t"><div class="pic" onclick="openT(${i})"><img loading="lazy" src="${esc(m.poster || '/favicon.png')}" alt="">${t.clips ? `<span class="bd">🎬 ${t.clips}</span>` : ''}</div><div class="n" onclick="openT(${i})">${esc(m.title || '#' + t.tmdb_id)}</div><div class="m">${t.media_type === 'tv' ? 'Series' : 'Film'}${m.year ? ' · ' + esc(m.year) : ''}</div><div class="a"><button onclick="copyT(${i})">Copy</button><button onclick="shareT(${i})" title="Share on WhatsApp">Share</button></div></div>`).join('')
     + (rows.length > LK.shown ? `<button class="pp-btn sec" style="grid-column:1/-1" onclick="lkMore()">Show more (${rows.length - LK.shown} left)</button>` : '');
 }
+// poster/title cache survives page loads, so the second visit shows posters at once
+try { META = JSON.parse(localStorage.getItem('xv_pmeta') || '{}') || {}; } catch (e) { META = {}; }
+function saveMeta() { try { const ks = Object.keys(META); if (ks.length > 400) ks.slice(0, ks.length - 400).forEach(k => delete META[k]); localStorage.setItem('xv_pmeta', JSON.stringify(META)); } catch (e) {} }
 async function loadMeta(list) {
   await Promise.all(list.map(async t => {
     const k = t.media_type + ':' + t.tmdb_id; if (META[k]) return;
@@ -471,25 +475,46 @@ async function loadMeta(list) {
       if (d) META[k] = { title: d.title || d.name, year: (d.release_date || d.first_air_date || '').slice(0, 4), poster: TMDB.img(d.poster_path, 'w342') };
     } catch (e) {}
   }));
+  saveMeta();
 }
 
+const SCACHE = {};            // range -> { s, at }  (a range you just looked at opens instantly)
+let LASTS = null;
+const fetchStats = (n) => api({ action: 'stats', from: dayStr(new Date(Date.now() - (n - 1) * 864e5)), to: dayStr(new Date()) });
 async function setRange(n) { RANGE = n; await loadDash(); }
-async function loadDash() {
-  const to = new Date(), from = new Date(Date.now() - (RANGE - 1) * 864e5);
-  const s = await api({ action: 'stats', from: dayStr(from), to: dayStr(to) });
-  if (!s || s.error) { $('ppRoot').innerHTML = `<div class="pp-card"><div class="pp-muted">Could not load your dashboard. ${esc((s && s.error) || '')} <button class="pp-btn sec" onclick="loadDash()">Retry</button></div></div>`; return; }
-  await loadMeta(s.titles.map(x => ({ tmdb_id: x.tmdb_id, media_type: x.media_type })));
-  WAL = await api({ action: 'wallet' });
-  renderDash(s);
+// opts.fresh → ignore the little cache; opts.wallet → also reload the balance (only after a payout action)
+async function loadDash(opts) {
+  opts = opts || {};
+  const hit = SCACHE[RANGE];
+  if (hit && !opts.fresh && Date.now() - hit.at < 45000) { LASTS = hit.s; renderDash(hit.s); return; }
+  const root = $('ppRoot'); root.style.opacity = '.55';            // instant feedback while the numbers load
+  const [s, w] = await Promise.all([fetchStats(RANGE), (WAL && !opts.wallet) ? WAL : api({ action: 'wallet' })]);
+  root.style.opacity = '';
+  await showDash(s, w);
+}
+async function showDash(s, w) {
+  if (!s || s.error) { $('ppRoot').innerHTML = `<div class="pp-card"><div class="pp-muted">Could not load your dashboard. ${esc((s && s.error) || '')} <button class="pp-btn sec" onclick="loadDash({fresh:true})">Retry</button></div></div>`; return; }
+  if (w && !w.error) WAL = w;
+  SCACHE[RANGE] = { s, at: Date.now() };
+  LASTS = s;
+  // never make the person wait for posters: wait at most 1.2 s, then show; late posters repaint by themselves
+  const need = s.titles.concat(TITLES).filter(x => !META[x.media_type + ':' + x.tmdb_id]);
+  if (need.length) {
+    const p = loadMeta(need);
+    await Promise.race([p, new Promise(r => setTimeout(r, 1200))]);
+    renderDash(s);
+    p.then(() => { if (LASTS === s) renderDash(s); });
+  } else renderDash(s);
 }
 async function init() {
-  ME = await api({ action: 'me' });
+  // everything is asked at the same moment (was one after another)
+  const pMe = api({ action: 'me' }), pT = api({ action: 'titles' }), pS = fetchStats(RANGE), pW = api({ action: 'wallet' });
+  ME = await pMe;
   if (!ME || ME.error) { $('ppRoot').innerHTML = `<div class="pp-card"><div class="pp-muted">${esc((ME && ME.error) || 'Could not load')} <button class="pp-btn sec" onclick="init()">Retry</button></div></div>`; return; }
   if (!ME.joined) { renderJoin(ME.verified); return; }
-  const tt = await api({ action: 'titles' });
+  const [tt, s, w] = await Promise.all([pT, pS, pW]);
   TITLES = (tt && tt.titles) || [];
-  await loadMeta(TITLES);
-  await loadDash();
+  await showDash(s, w);
 }
 
 (async () => {
