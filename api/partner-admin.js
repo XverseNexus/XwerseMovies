@@ -262,7 +262,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (b.action === 'titles_list') {
-      const prom = await C.promotable((await S.getSettings()).promo_hosts);
+      const prom = await C.promotable((await S.getSettings()).promo_hosts, { fresh: true });
       const list = [...prom.values()].sort((a, b) => (a.enabled === b.enabled ? 0 : a.enabled ? -1 : 1) || String(a.title).localeCompare(String(b.title)));
       return res.status(200).json({ titles: list });
     }
@@ -280,7 +280,7 @@ module.exports = async function handler(req, res) {
       const embed = cleanUrl(b.embed_url), dl = cleanUrl(b.download_url);
       if (embed === null || dl === null) return res.status(400).json({ error: 'Links must start with https://' });
       if (!embed && !dl) return res.status(400).json({ error: 'Add an embed link, a download link, or both' });
-      const prom = await C.promotable((await S.getSettings()).promo_hosts);
+      const prom = await C.promotable((await S.getSettings()).promo_hosts, { fresh: true });
       if (!prom.has(type + ':' + tmdb)) return res.status(400).json({ error: 'This title is not promotable (it needs a free VOE movie)' });
       const row = { tmdb_id: tmdb, media_type: type, name, note: String(b.note || '').trim().slice(0, 160) || null, embed_url: embed || null, download_url: dl || null, sort: parseInt(b.sort, 10) || 0, active: true };
       const id = parseInt(b.id, 10);
