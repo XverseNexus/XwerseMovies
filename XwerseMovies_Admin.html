@@ -367,8 +367,7 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
               <label>Content Type *</label>
               <select id="manualType" onchange="toggleSeriesFields(this.value)">
                 <option value="movie">Movie</option>
-                <option value="tv">TV Show</option>
-                <option value="series">Web Series (Season + Episode)</option>
+                <option value="tv">TV Show / Web Series</option>
               </select>
             </div>
             <div class="fw">
@@ -380,23 +379,12 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
             </div>
           </div>
 
-          <!-- Series season/episode fields -->
-          <div id="seriesFields" style="display:none;margin-top:4px">
-            <div class="fg c3">
-              <div class="fw"><label>Season Number</label><input type="number" id="sSeason" placeholder="1" min="1" value="1"></div>
-              <div class="fw"><label>Episode Number</label><input type="number" id="sEpisode" placeholder="1" min="1" value="1"></div>
-              <div class="fw"><label>Episode Title (optional)</label><input type="text" id="sEpTitle" placeholder="e.g. Pilot"></div>
-            </div>
-            <div class="fg c1" style="margin-top:4px">
-              <div class="fw">
-                <label>vidsrc URL Preview</label>
-                <div style="display:flex;gap:8px;align-items:center">
-                  <input type="text" id="seriesEmbedPreview" placeholder="Fill TMDB ID + Season + Episode then click Build" readonly style="background:rgba(255,255,255,.04);border:1.5px solid rgba(255,255,255,.08);color:var(--green);padding:9px 11px;font-size:.76rem;border-radius:6px;font-family:monospace;flex:1;outline:none">
-                  <button class="btn-sec" onclick="buildSeriesEmbed()" style="padding:8px 14px;white-space:nowrap">Build URL</button>
-                </div>
-                <div class="hint">Format: https://vidsrc.to/embed/tv/TMDB_ID/SEASON/EPISODE</div>
-              </div>
-            </div>
+          <!-- TV / web series tip (one title = the whole show; episodes are chosen on the watch page) -->
+          <div id="seriesFields" style="display:none;margin-top:4px;padding:12px 14px;border-radius:10px;background:rgba(100,181,246,.07);border:1px solid rgba(100,181,246,.2);font-size:.8rem;line-height:1.65;color:rgba(255,255,255,.75)">
+            <b style="color:#64b5f6">📺 How a TV show / web series works</b><br>
+            Add the show <b>once</b> (with its TMDB ID). Viewers pick the season and episode on the watch page.<br>
+            • <b>Free viewers:</b> leave the free box blank → every episode plays automatically from VidSrc (needs the TMDB ID). A single free link below would play for <u>all</u> episodes.<br>
+            • <b>Paid viewers:</b> add one line per episode, e.g. <code>S1E1 https://filemoon.sx/e/xxxxx</code>. Add new episodes later and buyers get them automatically.
           </div>
 
           <!-- Streaming links: free + paid -->
@@ -1554,6 +1542,8 @@ if (exists) {
   const _paidV = document.getElementById('paidEmbed')?.value.trim();
   if (!_freeV && !_paidV) { showToast('❌ Add at least one embed — free or paid'); return; }
   if (_paidV) { const _c = slCheckPaid(_paidV, document.getElementById('mType')?.value === 'tv'); if (!_c.ok) { showToast('❌ ' + _c.msg); return; } }
+  if (_freeV && !validateEmbedUrl(_freeV)) { showToast('❌ Free embed must be a valid https:// link'); return; }
+  const _freeIsReal = !!_freeV && !/vidsrc/i.test(_freeV);
 
   btn.textContent = 'Adding...';
   btn.disabled = true;
@@ -1569,6 +1559,11 @@ if (exists) {
     type: document.getElementById('mType').value,
 
     embed_url: getEmbedUrl() || null,
+
+    // same flags the Edit popup sets: a real free link wins; blank (or a VidSrc link) = auto VidSrc
+    embed_source: _freeIsReal ? detectEmbedSource(_freeV) : 'vidsrc',
+    manual_embed: _freeIsReal,
+    auto_embed:   !_freeIsReal,
 
     tmdb_id: tmdbIdVal,
 
@@ -1690,10 +1685,9 @@ if (exists) {
 function resetForm() {
   ['mTitle','tmdbId','mYear','mRating','mDur','mOverview',
    'mPoster','mBackdrop','mCast','mDirector','mTags',
-   'manualTmdbId','manualEmbed','paidEmbed','seriesEmbedPreview',
-   'sSeason','sEpisode','sEpTitle'].forEach(id => {
+   'manualTmdbId','manualEmbed','paidEmbed'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.value = id==='sSeason'||id==='sEpisode' ? '1' : '';
+    if (el) el.value = '';
   });
   if (typeof slInit === 'function') slInit('manualEmbed', 'paidEmbed');
   const pp = document.getElementById('posterPrev');
@@ -1749,33 +1743,11 @@ function switchAddTab(tab) {
 // ─────────────────────────────────────────
 function toggleSeriesFields(type) {
   const sf = document.getElementById('seriesFields');
-  if (sf) sf.style.display = type === 'series' ? 'block' : 'none';
+  if (sf) sf.style.display = (type === 'tv' || type === 'series') ? 'block' : 'none';
   // Sync mType
   const mType = document.getElementById('mType');
   if (mType) mType.value = type === 'series' ? 'tv' : type;
-}
-
-// ─────────────────────────────────────────
-//  BUILD SERIES EMBED URL
-// ─────────────────────────────────────────
-function buildSeriesEmbed() {
-  const tid     = document.getElementById('manualTmdbId')?.value.trim()
-    || document.getElementById('tmdbId')?.value.trim();
-  const season  = document.getElementById('sSeason')?.value  || '1';
-  const episode = document.getElementById('sEpisode')?.value || '1';
-
-  if (!tid) { showToast('❌ Please enter a TMDB ID first'); return; }
-
-  const url = `https://vidsrc.to/embed/tv/${tid}/${season}/${episode}`;
-  const prev = document.getElementById('seriesEmbedPreview');
-  if (prev) prev.value = url;
-
-  // Auto-set manualEmbed too
-  const me = document.getElementById('manualEmbed');
-  if (me) me.value = url;
-
-  window.generatedEmbedUrl = url;
-  showToast('✅ Series URL built: S' + season + 'E' + episode);
+  if (typeof slInit === 'function') slInit('manualEmbed', 'paidEmbed');   // paid box rules change with the type
 }
 
 // ─────────────────────────────────────────
@@ -1790,13 +1762,6 @@ async function autoFillManual() {
   if (!data || (!data.title && !data.name)) { showToast('❌ TMDB ID not found'); return; }
   fillFormFromTMDB(data, type);
 
-  // Also auto-build embed for manual tab
-  const manEmbed = document.getElementById('manualEmbed');
-  if (manEmbed && !manEmbed.value) {
-    const t = type === 'tv' ? 'tv' : 'movie';
-    manEmbed.value = `https://vidsrc.to/embed/${t}/${id}`;
-    window.generatedEmbedUrl = manEmbed.value;
-  }
   showToast(`✅ Filled: ${data.title || data.name}`);
 }
 
