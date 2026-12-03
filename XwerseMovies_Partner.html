@@ -302,7 +302,7 @@ function clPlay(k) {
 }
 function clCaption(i) {
   const t = TITLES[i], m = META[t.media_type + ':' + t.tmdb_id] || {};
-  copy(`🎬 ${m.title || 'This movie'}: watch it FREE on XwerseMovies\n👉 ${linkFor(t)}`);
+  copy(`🎬 ${m.title || 'This title'}: watch it FREE on XwerseMovies\n👉 ${linkFor(t)}`);
 }
 function closeT() { SHEET = null; const b = document.getElementById('shBg'); if (b) b.remove(); document.body.style.overflow = ''; }
 function shareT(i) {
