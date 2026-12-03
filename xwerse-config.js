@@ -2436,13 +2436,19 @@ const XShare = {
   /* Not logged in when the link was opened? Remember it (title page link or /watch/ player link)
      and send them back after login. Kept in sessionStorage AND localStorage (6 h): a sign-up
      confirmation e-mail often opens in a new tab or another browser, where sessionStorage is empty. */
-  _NEXT_OK: [/^\/Home\?t=\d+&type=(movie|tv)$/, /^\/watch\/(movie|tv)\/(\d+|id-\d+)(\/s\d+e\d+)?$/],
+  _NEXT_OK: [/^\/Home\?t=\d+&type=(movie|tv)$/, /^\/watch\/(movie|tv)\/(\d+|id-\d+)(\/s\d+e\d+)?$/,
+    // other normal pages (plain, safe characters only; never /Admin or an outside address)
+    /^\/(Plans|GoPremium|MyPurchases|Partner|PartnerGuide|MyList|Settings|Browse|Search)(\?[\w\-=&%.]{0,200})?(#[\w\-]{0,40})?$/],
   rememberNext() {
     let n = null;
     const q = new URLSearchParams(location.search);
     const t = parseInt(q.get('t'), 10);
     if (t) n = '/Home?t=' + t + '&type=' + (q.get('type') === 'tv' ? 'tv' : 'movie');
     else { const m = location.pathname.match(/^\/watch\/(movie|tv)\/([^\/]+)(\/s\d+e\d+)?\/?$/); if (m) n = '/watch/' + m[1] + '/' + m[2] + (m[3] || ''); }
+    if (!n) {
+      const pg = location.pathname.replace(/^\/XwerseMovies_/, '/').replace(/\.html$/, '').replace(/\/+$/, '');
+      if (/^\/(Plans|GoPremium|MyPurchases|Partner|PartnerGuide|MyList|Settings|Browse|Search)$/.test(pg)) n = pg + (location.search || '') + (location.hash || '');
+    }
     if (!n || !this._NEXT_OK.some(r => r.test(n))) return;
     try { sessionStorage.setItem('xv_next', n); } catch (e) {}
     try { localStorage.setItem('xv_next_ls', JSON.stringify({ u: n, at: Date.now() })); } catch (e) {}
