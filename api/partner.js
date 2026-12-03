@@ -260,12 +260,13 @@ async function stats(user, b) {
 
   const [p, vs, cl, cfg, lb0] = await Promise.all([
     myPartner(user),
-    C.sbAll(`view_events?partner_id=eq.${user.id}&qualified=eq.true&day=gte.${from}&day=lte.${to}&select=tmdb_id,media_type,country,day`, 30000, 'id.asc'),
+    C.sbAll(`view_events?partner_id=eq.${user.id}&qualified=eq.true&day=gte.${from}&day=lte.${to}&select=tmdb_id,media_type,country,day,host`, 30000, 'id.asc'),
     C.sbAll(`partner_clicks?partner_id=eq.${user.id}&created_at=gte.${from}T00:00:00Z&created_at=lte.${to}T23:59:59Z&select=result,created_at`, 30000, 'id.asc'),
     S.getSettings({ cached: true }),
     S.learnedBase(),
   ]);
   if (!p) return { joined: false };
+  const promS = await C.promotable(cfg.promo_hosts);
   const lb = cfg.est_auto === false ? null : lb0;
   const safety = Math.min(1, Math.max(0.3, +cfg.est_safety || 0.85));
   const rate = (c) => {
@@ -274,8 +275,10 @@ async function stats(user, b) {
   };
   const share = Math.min(100, Math.max(0, +cfg.share_pct || 50)) / 100;
   const days = {}, tit = {}, cty = {};
-  let est = 0;
+  let est = 0, counted = 0;
   for (const v of vs) {
+    if (v.media_type === 'tv' && !C.viewEligible(promS, cfg.promo_hosts, v)) continue;   // series episode not served from our free host → earns nothing
+    counted++;
     const e = rate(v.country) * share; est += e;
     const d = days[v.day] = days[v.day] || { day: v.day, views: 0, est: 0 }; d.views++; d.est += e;
     const k = v.media_type + ':' + v.tmdb_id;
@@ -288,7 +291,7 @@ async function stats(user, b) {
     totals: {
       visits: cl.length,
       signups: cl.filter(x => x.result === 'stamped').length,
-      views: vs.length,
+      views: counted,
       est_usd: r4(est),
     },
     days: Object.values(days).sort((a, b2) => a.day < b2.day ? 1 : -1).map(d => ({ ...d, est: r4(d.est) })),
