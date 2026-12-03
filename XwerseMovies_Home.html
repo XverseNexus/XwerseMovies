@@ -108,6 +108,13 @@ nav.solid{background:rgba(8,8,8,.97);-webkit-backdrop-filter:blur(10px);backdrop
   .hero{height:68vh;min-height:440px}
 }
 .hero-bg{position:absolute;inset:0;background-size:cover;background-position:center 20%;transition:background-image .8s}
+@media(max-width:640px){
+  /* Phones: portrait poster instead of the cropped landscape backdrop */
+  .hero{height:min(150vw,82vh);min-height:480px}
+  .hero-bg{background-position:center top}
+  .hero-grad{background:linear-gradient(to top,rgba(20,20,20,1) 0%,rgba(20,20,20,.85) 28%,rgba(0,0,0,.15) 60%,transparent 100%)}
+  .hero-content{max-width:100%;right:0}
+}
 .hero-grad{position:absolute;inset:0;background:linear-gradient(to right,rgba(0,0,0,.88) 0%,rgba(0,0,0,.4) 50%,transparent 100%),linear-gradient(to top,rgba(20,20,20,1) 0%,transparent 35%)}
 .hero-content{position:absolute;bottom:0;left:0;padding:0 var(--content-pad) 80px;max-width:560px;z-index:2}
 .hero-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(229,9,20,.9);color:#fff;font-size:.62rem;font-weight:800;padding:3px 10px;border-radius:3px;letter-spacing:1.5px;margin-bottom:14px}
@@ -565,9 +572,19 @@ function goHero(idx) {
   document.querySelectorAll('.hero-dot').forEach((d,i) => d.classList.toggle('active', i===idx));
 }
 
+// Phone = portrait poster (w780 so it stays sharp full-width); desktop/tablet = landscape backdrop
+const _heroPhoneMQ = window.matchMedia('(max-width:640px)');
+function heroImgFor(m) {
+  if (_heroPhoneMQ.matches && m.poster_url) {
+    return String(m.poster_url).replace(/(\/t\/p\/)w\d+(\/)/, '$1w780$2');
+  }
+  return m.backdrop_url || m.poster_url;
+}
+(_heroPhoneMQ.addEventListener ? _heroPhoneMQ.addEventListener('change', () => { if (heroMovies[heroIdx]) renderHero(heroMovies[heroIdx]); }) : null);
+
 function renderHero(m) {
   const bg = document.getElementById('heroBg');
-  bg.style.backgroundImage = `url('${m.backdrop_url || m.poster_url}')`;
+  bg.style.backgroundImage = `url('${heroImgFor(m)}')`;
 
   const inList = ML.has(m.id);
   const _tl = (window._top10 || {})[m.type === 'tv' ? 'tv' : 'movie'] || [];
