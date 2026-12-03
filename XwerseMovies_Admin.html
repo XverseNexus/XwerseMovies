@@ -261,6 +261,25 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
   .logo sub{display:none}
 }
 
+.eg{margin-top:12px}
+.eg-hd{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:.86rem;font-weight:700}
+.eg-hd small{font-weight:500;color:rgba(255,255,255,.55)}
+.eg-hint{font-size:.78rem;color:rgba(255,255,255,.55);padding:6px 2px}
+.eg details{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);border-radius:10px;margin-bottom:8px}
+.eg summary{cursor:pointer;padding:11px 14px;font-weight:700;font-size:.88rem;display:flex;justify-content:space-between;gap:8px;list-style:none}
+.eg summary::-webkit-details-marker{display:none}
+.eg summary .eg-cnt{font-weight:600;font-size:.74rem;color:rgba(255,255,255,.55)}
+.eg-rows{padding:2px 12px 12px}
+.eg-row{display:grid;grid-template-columns:minmax(80px,150px) 1fr 1fr;gap:8px;align-items:center;margin-top:6px}
+.eg-row.h{font-size:.68rem;text-transform:uppercase;letter-spacing:.6px;color:rgba(255,255,255,.45);margin-top:2px}
+.eg-row .en{font-size:.8rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eg-row .en span{font-weight:500;color:rgba(255,255,255,.5)}
+.eg-row input{width:100%;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.1);color:#fff;border-radius:7px;padding:7px 9px;font-size:.78rem;font-family:inherit}
+.eg-row input.f{border-left:3px solid #46d369}.eg-row input.p{border-left:3px solid #f5c518}
+.eg-row input.bad{border-color:#ff6b6b}
+.eg-row input:focus{outline:none;border-color:var(--red,#E50914)}
+@media(max-width:700px){.eg-row{grid-template-columns:1fr}.eg-row.h{display:none}}
+.eg-on .sl-card.paid{display:none}
 .cl-pick{position:relative}
 .cl-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:50;background:#1c1c1c;border:1px solid rgba(255,255,255,.18);border-radius:10px;max-height:260px;overflow-y:auto;box-shadow:0 12px 30px rgba(0,0,0,.6)}
 .cl-menu div{padding:9px 12px;cursor:pointer;font-size:.85rem;border-bottom:1px solid rgba(255,255,255,.05);color:#fff}
@@ -382,13 +401,12 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
           <!-- TV / web series tip (one title = the whole show; episodes are chosen on the watch page) -->
           <div id="seriesFields" style="display:none;margin-top:4px;padding:12px 14px;border-radius:10px;background:rgba(100,181,246,.07);border:1px solid rgba(100,181,246,.2);font-size:.8rem;line-height:1.65;color:rgba(255,255,255,.75)">
             <b style="color:#64b5f6">📺 How a TV show / web series works</b><br>
-            Add the show <b>once</b> (with its TMDB ID). Viewers pick the season and episode on the watch page.<br>
-            • <b>Free viewers:</b> leave the free box blank → every episode plays automatically from VidSrc (needs the TMDB ID). A single free link below would play for <u>all</u> episodes.<br>
-            • <b>Paid viewers:</b> add one line per episode, e.g. <code>S1E1 https://filemoon.sx/e/xxxxx</code>. Add new episodes later and buyers get them automatically.
+            Enter the TMDB ID and tap <b>Fill Details</b> — a box for <b>every episode of every season</b> appears below (🆓 free VOE link and 💰 paid FileMoon link).<br>
+            Fill only the episodes you have right now and add the rest later from <b>Edit</b>. Episodes without a free link play automatically from VidSrc.
           </div>
 
           <!-- Streaming links: free + paid -->
-          <div id="addEmbedBox" style="margin-top:12px"></div>
+          <div id="addEmbedWrap" style="margin-top:12px"><div id="egBox_add"></div><div id="addEmbedBox"></div></div>
         </div>
       </div>
 
@@ -1540,7 +1558,9 @@ if (exists) {
 
   const _freeV = document.getElementById('manualEmbed')?.value.trim();
   const _paidV = document.getElementById('paidEmbed')?.value.trim();
-  if (!_freeV && !_paidV) { showToast('❌ Add at least one embed — free or paid'); return; }
+  const _epFree = egFreeText('add');
+  if (egBad('add')) { showToast('❌ Some episode links are not valid https:// links (red boxes)'); return; }
+  if (!_freeV && !_paidV && !_epFree) { showToast('❌ Add at least one embed — free or paid'); return; }
   if (_paidV) { const _c = slCheckPaid(_paidV, document.getElementById('mType')?.value === 'tv'); if (!_c.ok) { showToast('❌ ' + _c.msg); return; } }
   if (_freeV && !validateEmbedUrl(_freeV)) { showToast('❌ Free embed must be a valid https:// link'); return; }
   const _freeIsReal = !!_freeV && !/vidsrc/i.test(_freeV);
@@ -1564,6 +1584,7 @@ if (exists) {
     embed_source: _freeIsReal ? detectEmbedSource(_freeV) : 'vidsrc',
     manual_embed: _freeIsReal,
     auto_embed:   !_freeIsReal,
+    ...(_epFree ? { ep_links: _epFree } : {}),     // per-episode free links (needs sql/episodes_stage1.sql)
 
     tmdb_id: tmdbIdVal,
 
@@ -1689,6 +1710,7 @@ function resetForm() {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
+  egClear('add');
   if (typeof slInit === 'function') slInit('manualEmbed', 'paidEmbed');
   const pp = document.getElementById('posterPrev');
   const bp = document.getElementById('backdropPrev');
@@ -1721,6 +1743,107 @@ function testVideo() {
 }
 
 // ─────────────────────────────────────────
+//  EPISODE GRID (TV shows / web series)
+//  One box per episode for FREE (VOE) and PAID (FileMoon) links. Fill only the episodes you have;
+//  add the rest later from Edit. Stored as text lines "S1E2 https://…":
+//    free → movies.ep_links     paid → the existing private paid-embed text
+// ─────────────────────────────────────────
+const EG = {};
+const EG_IDS = { add: 'paidEmbed', edit: 'ePaidEmbed' };
+const egE  = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const egOk = u => /^https:\/\/[^\s]+$/i.test(u);
+function egParse(text) {
+  const map = {}, extra = [];
+  String(text || '').split(/\r?\n/).forEach(raw => {
+    const l = raw.trim(); if (!l) return;
+    const m = l.match(/^S(\d+)\s*[ ._-]?E?(\d+)\s*[:=\s-]\s*(https?:\/\/\S+)$/i);
+    if (m) map[(+m[1]) + ':' + (+m[2])] = m[3]; else extra.push(l);   // anything else is kept untouched
+  });
+  return { map, extra };
+}
+function egText(o) {
+  const keys = Object.keys(o.map).filter(k => egOk(o.map[k])).sort((a, b) => { const [x, y] = a.split(':').map(Number), [p, q] = b.split(':').map(Number); return x - p || y - q; });
+  return keys.map(k => { const [s, e] = k.split(':'); return 'S' + s + 'E' + e + ' ' + o.map[k]; }).concat(o.extra).join('\n');
+}
+const egActive   = key => !!EG[key];
+const egFreeText = key => EG[key] ? egText(EG[key].free) : '';
+const egBad      = key => !EG[key] ? 0 : ['free', 'paid'].reduce((n, k) => n + Object.values(EG[key][k].map).filter(u => u && !egOk(u)).length, 0);
+function egClear(key, msg) {
+  const had = !!EG[key]; delete EG[key];
+  const box = document.getElementById('egBox_' + key); if (!box) return;
+  box.innerHTML = msg ? '<div class="eg-hint">' + egE(msg) + '</div>' : '';
+  box.parentElement.classList.remove('eg-on');
+  if (had && key === 'add') { const t = document.getElementById(EG_IDS.add); if (t) { t.value = ''; slChip(EG_IDS.add, EG_IDS.add + 'Chip', 'Not set'); } }
+}
+async function egLoad(key, tmdbId, details, texts) {
+  const box = document.getElementById('egBox_' + key); if (!box) return;
+  box.innerHTML = '<div class="eg-hint">⏳ Loading seasons & episodes…</div>';
+  let d = details;
+  if (!d || !d.seasons) { try { d = await TMDB.tvDetails(tmdbId); } catch (e) { d = null; } }
+  if (!document.getElementById('egBox_' + key)) return;   // popup was closed meanwhile
+  const seasons = ((d && d.seasons) || []).filter(x => x.season_number > 0 && x.episode_count > 0).map(x => ({ n: x.season_number, count: x.episode_count, name: x.name }));
+  if (!seasons.length) { egClear(key, 'No seasons found for this TMDB ID — use the boxes below.'); return; }
+  const prev = EG[key];
+  const keep = prev && prev.tmdb == tmdbId;                   // pressing "Fill Details" again keeps what you typed
+  EG[key] = { tmdb: tmdbId, seasons,
+    free: texts ? egParse(texts.free) : (keep ? prev.free : { map: {}, extra: [] }),
+    paid: texts ? egParse(texts.paid) : (keep ? prev.paid : { map: {}, extra: [] }) };
+  box.parentElement.classList.add('eg-on');
+  const wrap = box.parentElement, fs = wrap.querySelector('.sl-card.free');
+  if (fs) { fs.querySelector('.sl-ttl').textContent = '🆓 Whole-show free link (optional)'; fs.querySelector('.sl-sub').textContent = 'Used only for episodes that have no link of their own above. Leave blank to use VidSrc for those.'; }
+  egPaint(key); egSync(key);
+}
+function egPaint(key) {
+  const o = EG[key], box = document.getElementById('egBox_' + key);
+  box.innerHTML = '<div class="eg"><div class="eg-hd"><span>📺 Episode links <small>— fill only the episodes you have, add the rest later (Edit)</small></span><span class="eg-cnt" id="egt_' + key + '"></span></div>'
+    + o.seasons.map(se => '<details data-k="' + key + '" data-s="' + se.n + '" ontoggle="egToggle(this)"><summary><span>Season ' + se.n + ' · ' + se.count + ' episode' + (se.count === 1 ? '' : 's') + '</span><span class="eg-cnt" id="egc_' + key + '_' + se.n + '"></span></summary><div class="eg-rows"></div></details>').join('')
+    + '</div>';
+  egCount(key);
+}
+async function egToggle(d) {
+  if (!d.open || d.dataset.done) return;
+  d.dataset.done = '1';
+  const key = d.dataset.k, n = +d.dataset.s, o = EG[key]; if (!o) return;
+  const se = o.seasons.find(x => x.n === n);
+  let h = '<div class="eg-row h"><span>Episode</span><span>🆓 Free link (VOE)</span><span>💰 Paid link (FileMoon)</span></div>';
+  for (let e = 1; e <= se.count; e++) {
+    const k = n + ':' + e;
+    h += '<div class="eg-row"><div class="en" id="egn_' + key + '_' + k.replace(':', '_') + '">E' + e + '</div>'
+      + '<input class="f" data-k="' + key + '" data-t="free" data-s="' + n + '" data-e="' + e + '" value="' + egE(o.free.map[k] || '') + '" placeholder="https://voe.sx/e/…" oninput="egInput(this)">'
+      + '<input class="p" data-k="' + key + '" data-t="paid" data-s="' + n + '" data-e="' + e + '" value="' + egE(o.paid.map[k] || '') + '" placeholder="https://filemoon.sx/e/…" oninput="egInput(this)"></div>';
+  }
+  d.querySelector('.eg-rows').innerHTML = h;
+  d.querySelectorAll('input').forEach(i => i.classList.toggle('bad', !!i.value && !egOk(i.value)));
+  try {                                                     // episode names are a nicety — never block on them
+    const sd = await TMDB.tvSeason(o.tmdb, n);
+    (sd && sd.episodes || []).forEach(ep => { const el = document.getElementById('egn_' + key + '_' + n + '_' + ep.episode_number); if (el && ep.name) el.innerHTML = 'E' + ep.episode_number + ' <span>' + egE(ep.name) + '</span>'; });
+  } catch (e) {}
+}
+function egInput(el) {
+  const key = el.dataset.k, o = EG[key]; if (!o) return;
+  const v = el.value.trim();
+  o[el.dataset.t].map[el.dataset.s + ':' + el.dataset.e] = v;
+  el.classList.toggle('bad', !!v && !egOk(v));
+  egSync(key); egCount(key);
+}
+function egSync(key) {            // the paid text lives in the existing (hidden) paid box, so saving needs no other change
+  const o = EG[key], id = EG_IDS[key], t = document.getElementById(id); if (!o || !t) return;
+  t.value = egText(o.paid);
+  slChip(id, id + 'Chip', 'Not set');
+}
+function egCount(key) {
+  const o = EG[key]; if (!o) return;
+  let tf = 0, tp = 0;
+  o.seasons.forEach(se => {
+    let f = 0, p = 0;
+    for (let e = 1; e <= se.count; e++) { if (egOk(o.free.map[se.n + ':' + e] || '')) f++; if (egOk(o.paid.map[se.n + ':' + e] || '')) p++; }
+    tf += f; tp += p;
+    const c = document.getElementById('egc_' + key + '_' + se.n); if (c) c.textContent = '🆓 ' + f + ' · 💰 ' + p + ' / ' + se.count;
+  });
+  const t = document.getElementById('egt_' + key); if (t) t.textContent = '🆓 ' + tf + ' free · 💰 ' + tp + ' paid';
+}
+
+// ─────────────────────────────────────────
 //  ADD TAB SWITCH
 // ─────────────────────────────────────────
 function switchAddTab(tab) {
@@ -1747,6 +1870,7 @@ function toggleSeriesFields(type) {
   // Sync mType
   const mType = document.getElementById('mType');
   if (mType) mType.value = type === 'series' ? 'tv' : type;
+  if (type !== 'tv' && type !== 'series') egClear('add');
   if (typeof slInit === 'function') slInit('manualEmbed', 'paidEmbed');   // paid box rules change with the type
 }
 
@@ -1814,6 +1938,9 @@ function fillFormFromTMDB(data, type) {
 
   if (poster)   prevImg(poster,   'posterPrev',   'pp');
   if (backdrop) prevImg(backdrop, 'backdropPrev', 'bp');
+
+  // TV → one link box per episode
+  if (type === 'tv' && data.id) egLoad('add', data.id, data); else egClear('add');
 
   // Select genres
   selGenres = [...genres];
@@ -2758,7 +2885,7 @@ function editMovie(id) {
         </select>
       </div>
     </div>
-    ${slBoxHTML({ freeId: 'eEmbed', paidId: 'ePaidEmbed', freeVal: currentEmbed, paidVal: (window._paidMap || {})[m.id] || '', auto: autoVidsrc, freeBadge: srcBadge })}
+    <div id="eEmbedWrap"><div id="egBox_edit"></div>${slBoxHTML({ freeId: 'eEmbed', paidId: 'ePaidEmbed', freeVal: currentEmbed, paidVal: (window._paidMap || {})[m.id] || '', auto: autoVidsrc, freeBadge: srcBadge })}</div>
     <div class="fg c1" style="margin-bottom:12px">
       <div class="fw">
         <label>Poster URL</label>
@@ -2796,13 +2923,17 @@ function editMovie(id) {
 
   slInit('eEmbed', 'ePaidEmbed');
   window._origPaid = (window._paidMap || {})[id] || '';
+  delete EG.edit;
+  if (m.type === 'tv' && m.tmdb_id) egLoad('edit', m.tmdb_id, null, { free: m.ep_links || '', paid: (window._paidMap || {})[id] || '' });
 }
 
 async function saveEdit() {
 
   const embedVal = document.getElementById('eEmbed').value.trim();
   const paidVal = document.getElementById('ePaidEmbed').value.trim();
-  if (!embedVal && !paidVal) {
+  const epFree = egActive('edit') ? egFreeText('edit') : (allMovies.find(x => x.id === editingId) || {}).ep_links || '';
+  if (egBad('edit')) { showToast('❌ Some episode links are not valid https:// links (red boxes)'); return; }
+  if (!embedVal && !paidVal && !epFree) {
     showToast('❌ Add at least one embed — free or paid'); return;
   }
   if (paidVal) { const _c = slCheckPaid(paidVal, slPaidTv('ePaidEmbed')); if (!_c.ok) { showToast('❌ ' + _c.msg); return; } }
@@ -2829,6 +2960,7 @@ async function saveEdit() {
     status:       document.getElementById('eStat').value,
     featured:     document.getElementById('eFeat').value === 'true',
   };
+  if (egActive('edit')) updates.ep_links = epFree || null;     // only when the grid really loaded (never wipes links by accident)
 
   const { error } = await getSB()
     .from('movies')
@@ -2863,7 +2995,7 @@ async function saveEdit() {
   loadDashboard();
 }
 
-function closeEditModal() { document.getElementById('editModal').classList.remove('open'); editingId=null; }
+function closeEditModal() { document.getElementById('editModal').classList.remove('open'); editingId=null; delete EG.edit; }
 
 // ─────────────────────────────────────────
 //  ACTIONS
