@@ -645,8 +645,18 @@ function loadVideo(m) {
   // Paid Season/Series request: this user's own link for THIS episode wins.
   const myEp = (isTV && m._myLinks) ? Xwerse.pickEpisodeLink(m._myLinks, season, episode) : null;
 
+  // Free per-episode link set by the admin ("S1E2 https://voe.sx/e/…" lines in movies.ep_links).
+  // Only an exact season+episode line counts, so an episode the admin has not added yet falls through to the normal rules.
+  let freeEp = null;
+  if (isTV && !myEp && m.ep_links) {
+    const hit = Xwerse.parseEpisodeLinks(m.ep_links).eps.find(e => e.season === season && e.ep === episode);
+    freeEp = hit ? hit.url : null;
+  }
+
   if (myEp) {
     embedUrl = myEp;
+  } else if (freeEp) {
+    embedUrl = freeEp;
   } else if (isTV) {
     const tid = m.tmdb_id || null;
     if (tid && m.auto_embed !== false) {
@@ -666,13 +676,13 @@ function loadVideo(m) {
 
   // A movie whose custom URL is a direct video file / HLS playlist plays in the
   // built-in Netflix-style player (no iframe). Anything else stays an embed.
-  if ((!isTV || myEp) && embedUrl && /\.(m3u8|mp4|webm)(\?|#|$)/i.test(embedUrl)) {
+  if ((!isTV || myEp || freeEp) && embedUrl && /\.(m3u8|mp4|webm)(\?|#|$)/i.test(embedUrl)) {
     m.direct_url = embedUrl;
     loadDirect(m);
     return;
   }
 
-  if (m.embed_working === false && !m.manual_embed) {
+  if (m.embed_working === false && !m.manual_embed && !freeEp) {
     $('ldMsg').innerHTML =
       '⚠️ This video may be unavailable.<br>' +
       '<span style="font-size:.72rem;color:#888">Set a custom embed in the admin panel.</span>';
