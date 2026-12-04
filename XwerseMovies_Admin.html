@@ -1217,7 +1217,7 @@ async function mailLoad() {
   box.style.display = 'block';
   const d = await partnerApi({ action: 'mail_status' }); const el = document.getElementById('mailStatus');
   if (!d) { el.textContent = 'Could not load. Did you run sql/mail_stage1.sql in Supabase?'; return; }
-  el.innerHTML = (d.configured ? '' : '<div style="color:#f5c518">⚠️ Mail is OFF — add SMTP_USER and SMTP_PASS (Gmail app password) in Vercel, then redeploy.</div>') +
+  el.innerHTML = (d.configured ? '' : '<div style="color:#f5c518">⚠️ Mail is OFF — the server cannot see: <b>' + (d.missing && d.missing.length ? d.missing.join(', ') : '?') + '</b>. Add it in the Vercel PROJECT (xverse-movies) → Environment Variables, then redeploy.</div>') +
     'Users with verified e-mail: <b>' + d.total_users + '</b> · already invited: <b>' + d.already_invited + '</b> · partners: <b>' + d.partners + '</b> · unsubscribed: <b>' + d.opted_out + '</b><br>' +
     'Still to invite: <b style="color:#46d369">' + d.pending + '</b> · sent today: <b>' + d.sent_today + '</b> / daily limit ' + d.daily_cap + ' · can send now: <b>' + d.can_send_now + '</b>';
   document.getElementById('mailLimit').value = Math.max(1, Math.min(40, d.can_send_now || 1));
