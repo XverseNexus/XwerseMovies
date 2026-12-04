@@ -748,6 +748,18 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
         <div id="clList" style="font-size:.8rem;margin-top:14px"></div>
       </div>
 
+      <div class="fc" id="mailCard" style="margin-bottom:16px;display:none">
+        <div class="fc-title"><div class="fc-ico">✉️</div> E-mails (welcome + Partner Program invite)</div>
+        <div style="font-size:.8rem;color:rgba(255,255,255,.55);margin-bottom:12px;line-height:1.6">New users get a welcome mail + a Partner Program invite automatically on their first login. Use this to invite your <b>existing</b> users in daily batches (each user is mailed only once; partners and people who unsubscribed are skipped).</div>
+        <div id="mailStatus" style="font-size:.85rem;line-height:1.8;margin-bottom:12px">Loading…</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <button class="btn-add" onclick="mailTest()">Send test to myself</button>
+          <input type="number" id="mailLimit" class="fi" value="30" min="1" max="40" style="flex:0 0 90px" title="How many to send now">
+          <button class="btn-add" onclick="mailBlast()" id="mailBtn">Send invites now</button>
+          <button class="btn-add" style="background:#333" onclick="mailLoad()">Refresh</button>
+        </div>
+      </div>
+
       <div class="fc">
         <div class="fc-title"><div class="fc-ico">📈</div> Calibration report (our tracking)</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center">
@@ -1197,8 +1209,33 @@ async function ptInit() {
   ptLoadTitles();
   clLoad();
   ptLoadSettings();
+  mailLoad();
 }
 async function ptBecome() { const d = await partnerApi({ action: 'become_test_partner' }); if (d) { showToast('✅ Code: ' + d.code); ptInit(); } }
+async function mailLoad() {
+  const box = document.getElementById('mailCard'); if (!box || !window._isFullAdmin) return;
+  box.style.display = 'block';
+  const d = await partnerApi({ action: 'mail_status' }); const el = document.getElementById('mailStatus');
+  if (!d) { el.textContent = 'Could not load. Did you run sql/mail_stage1.sql in Supabase?'; return; }
+  el.innerHTML = (d.configured ? '' : '<div style="color:#f5c518">⚠️ Mail is OFF — add SMTP_USER and SMTP_PASS (Gmail app password) in Vercel, then redeploy.</div>') +
+    'Users with verified e-mail: <b>' + d.total_users + '</b> · already invited: <b>' + d.already_invited + '</b> · partners: <b>' + d.partners + '</b> · unsubscribed: <b>' + d.opted_out + '</b><br>' +
+    'Still to invite: <b style="color:#46d369">' + d.pending + '</b> · sent today: <b>' + d.sent_today + '</b> / daily limit ' + d.daily_cap + ' · can send now: <b>' + d.can_send_now + '</b>';
+  document.getElementById('mailLimit').value = Math.max(1, Math.min(40, d.can_send_now || 1));
+}
+async function mailTest() {
+  const d = await partnerApi({ action: 'mail_test' });
+  if (d) showToast('✅ Test mails sent to ' + d.to + ' (check Inbox + Spam)');
+}
+async function mailBlast() {
+  const n = parseInt(document.getElementById('mailLimit').value, 10) || 0;
+  if (n < 1) return;
+  if (!confirm('Send the Partner Program invite to up to ' + n + ' users now?')) return;
+  const btn = document.getElementById('mailBtn'); btn.disabled = true;
+  const d = await partnerApi({ action: 'mail_blast', limit: n });
+  btn.disabled = false;
+  if (d) showToast(d.sent ? '✅ Sent ' + d.sent + ' · ' + d.pending + ' left' : 'ℹ️ ' + (d.note || 'Nothing sent'));
+  mailLoad();
+}
 async function ptLoadTitles() {
   const d = await partnerApi({ action: 'titles_list' }); if (!d) return;
   const el = document.getElementById('ptTitles');
