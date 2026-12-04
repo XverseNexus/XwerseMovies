@@ -304,6 +304,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (b.action === 'mail_status') { if (adminOnly()) return; return res.status(200).json(await MS.status()); }
+    if (b.action === 'mail_history') { if (adminOnly()) return; return res.status(200).json({ rows: await MS.history() }); }
     if (b.action === 'mail_test') {
       if (adminOnly()) return;
       const r = await MS.sendTest(user);
@@ -312,7 +313,7 @@ module.exports = async function handler(req, res) {
     if (b.action === 'mail_blast') {
       if (adminOnly()) return;
       const r = await MS.blast(b.limit);
-      if (r.error) return res.status(500).json({ error: r.error });
+      if (r.error) return res.status(r.items ? 200 : 500).json(r.items ? { sent: 0, failed: r.items.length, items: r.items, note: r.error } : { error: r.error });
       await logIt(null, 'mail_blast', { sent: r.sent });
       return res.status(200).json(r);
     }
