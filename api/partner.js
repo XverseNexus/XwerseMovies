@@ -16,13 +16,30 @@
 const C = require('../lib/partner-common');
 const S = require('../lib/partner-settle');
 const Q = require('../lib/partner-quiz');
+const MS = require('../lib/mail-service');
+const M = require('../lib/mailer');
 
 const CODE_RE = /^[A-Za-z0-9]{4,16}$/;
 const MIN_SECONDS = 60;     // watched time needed
 const SLACK = 5;            // browser/server clock tolerance (s)
 const DAILY_CAP = 2;        // counted views per IP and per user in 24 h
 
+// One-click unsubscribe from promotional e-mails (link in the mail footer; Gmail's own "Unsubscribe" button POSTs here too)
+async function unsubscribe(req, res) {
+  const q = req.query || {};
+  const ok = M.verify(String(q.unsub || ''), String(q.s || '')) && /^[0-9a-f-]{36}$/i.test(String(q.unsub)) && await MS.setOptOut(String(q.unsub));
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'POST') return res.status(ok ? 200 : 400).json({ ok });
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  const msg = ok ? 'You are unsubscribed from promotional e-mails.<br><span style="color:#999;font-size:14px">You will still get important account and payment e-mails. You can change this any time in Settings → Notifications.</span>' : 'This link is not valid.';
+  return res.status(ok ? 200 : 400).send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribe</title><body style="margin:0;background:#0b0b0b;color:#fff;font-family:Arial,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px"><div><div style="font-size:26px;font-weight:800;margin-bottom:18px"><span style="color:#e50914">XWERSE</span>MOVIES</div><div style="font-size:18px;line-height:1.6">${msg}</div><a href="/Home" style="display:inline-block;margin-top:22px;background:#e50914;color:#fff;text-decoration:none;padding:12px 26px;border-radius:6px;font-weight:700">Back to XwerseMovies</a></div></body>`);
+}
+
 module.exports = async function handler(req, res) {
+  if ((req.method === 'GET' || req.method === 'POST') && req.query && req.query.unsub) {
+    if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return res.status(500).send('Server is not configured correctly');
+    try { return await unsubscribe(req, res); } catch (e) { return res.status(500).send('Something went wrong'); }
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return res.status(500).json({ error: 'Server is not configured correctly' });
   res.setHeader('Cache-Control', 'no-store');
@@ -32,6 +49,7 @@ module.exports = async function handler(req, res) {
     const READ = ['me', 'titles', 'clips', 'stats', 'wallet', 'quiz'].includes(b.action);   // read-only → 30 s user cache
     const user = await C.getUser(req, { cache: READ });
     if (!user) return res.status(401).json({ error: 'Login required' });
+    if (b.action === 'welcome_mail') return res.status(200).json(await MS.onFirstLogin(user).catch(e => ({ sent: 0, reason: 'error' })));
     if (b.action === 'claim') return res.status(200).json(await claim(user, b));
     if (b.action === 'track') return res.status(200).json(await track(user, b, req));
     if (b.action === 'me') return res.status(200).json(await me(user));
