@@ -803,7 +803,7 @@ function showToast(msg, duration = 2800) {
 //  Table: user_settings(user_id, prefs jsonb). If the table is missing / offline, the defaults apply.
 // ─────────────────────────────────────────────────
 const XPrefs = {
-  DEF: { notif_new: true, autoplay_next: true, quality: 'auto', personalized: true },
+  DEF: { notif_new: true, notif_promo: true, autoplay_next: true, quality: 'auto', personalized: true },
   _c() { try { return JSON.parse(localStorage.getItem('xv_prefs')) || {}; } catch (e) { return {}; } },
   _w(c) { try { localStorage.setItem('xv_prefs', JSON.stringify(c)); } catch (e) {} },
   get(key) { const p = (this._c().p) || {}; return p[key] !== undefined ? p[key] : this.DEF[key]; },
@@ -852,6 +852,17 @@ async function requireAuth(redirectTo = '/') {
 
     return null;
   }
+
+  // brand-new account? ask the server (once per device) to send the welcome + partner-program e-mails. Fire-and-forget; the server
+  // sends each mail only once per user and only for accounts younger than 3 days.
+  try {
+    const cr = session.user.created_at ? new Date(session.user.created_at).getTime() : 0, k = 'xv_wm_' + session.user.id;
+    if (cr && Date.now() - cr < 3 * 86400000 && !localStorage.getItem(k)) {
+      fetch('/api/partner', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token }, body: JSON.stringify({ action: 'welcome_mail' }) })
+        .then(r => r.json()).then(d => { if (d && (d.sent > 0 || d.reason === 'already' || d.reason === 'not_new' || d.reason === 'not_configured')) { try { localStorage.setItem(k, '1'); } catch (e) {} } })
+        .catch(() => {});
+    }
+  } catch (e) {}
 
   // wait (max 3 s) for the partner "thappa" to be put on BEFORE the page can start counting a view
   if (typeof XRef !== 'undefined' && XRef.list().length) {
