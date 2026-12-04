@@ -754,10 +754,14 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
         <div id="mailStatus" style="font-size:.85rem;line-height:1.8;margin-bottom:12px">Loading…</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <button class="btn-add" onclick="mailTest()">Send test to myself</button>
-          <input type="number" id="mailLimit" class="fi" value="30" min="1" max="40" style="flex:0 0 90px" title="How many to send now">
+          <input type="number" id="mailLimit" class="fi" value="30" min="1" max="200" style="flex:0 0 90px" title="How many to invite now">
+          <button class="btn-add" style="background:#333;display:none" id="mailStop" onclick="_mailStop=true">Stop</button>
           <button class="btn-add" onclick="mailBlast()" id="mailBtn">Send invites now</button>
           <button class="btn-add" style="background:#333" onclick="mailLoad()">Refresh</button>
         </div>
+        <div id="mailLog" style="margin-top:14px;max-height:260px;overflow:auto;background:#101010;border-radius:8px;padding:10px 12px;font-size:.78rem;line-height:1.7;font-family:monospace;display:none"></div>
+        <div style="margin-top:14px;font-size:.78rem;color:rgba(255,255,255,.55)">Recent sent (last 100): <a href="#" onclick="mailHist();return false" style="color:#46d369">show / refresh</a></div>
+        <div id="mailHist" style="margin-top:6px;max-height:220px;overflow:auto;font-size:.76rem;line-height:1.7;display:none"></div>
       </div>
 
       <div class="fc">
@@ -1226,15 +1230,38 @@ async function mailTest() {
   const d = await partnerApi({ action: 'mail_test' });
   if (d) showToast('✅ Test mails sent to ' + d.to + ' (check Inbox + Spam)');
 }
+var _mailStop = false;
+function mailLogLine(txt, color) {
+  const box = document.getElementById('mailLog'); box.style.display = 'block';
+  const t = new Date().toLocaleTimeString('en-GB');
+  box.insertAdjacentHTML('beforeend', '<div style="color:' + (color || '#ddd') + '">[' + t + '] ' + ptEsc(txt) + '</div>');
+  box.scrollTop = box.scrollHeight;
+}
 async function mailBlast() {
-  const n = parseInt(document.getElementById('mailLimit').value, 10) || 0;
-  if (n < 1) return;
-  if (!confirm('Send the Partner Program invite to up to ' + n + ' users now?')) return;
-  const btn = document.getElementById('mailBtn'); btn.disabled = true;
-  const d = await partnerApi({ action: 'mail_blast', limit: n });
-  btn.disabled = false;
-  if (d) showToast(d.sent ? '✅ Sent ' + d.sent + ' · ' + d.pending + ' left' : 'ℹ️ ' + (d.note || 'Nothing sent'));
-  mailLoad();
+  let left = parseInt(document.getElementById('mailLimit').value, 10) || 0;
+  if (left < 1) return;
+  if (!confirm('Send the Partner Program invite to up to ' + left + ' users now? You can press Stop any time.')) return;
+  const btn = document.getElementById('mailBtn'), stop = document.getElementById('mailStop');
+  btn.disabled = true; stop.style.display = 'inline-block'; _mailStop = false;
+  let ok = 0, bad = 0;
+  mailLogLine('▶ Started — up to ' + left + ' invites', '#f5c518');
+  while (left > 0 && !_mailStop) {
+    const d = await partnerApi({ action: 'mail_blast', limit: Math.min(5, left) });
+    if (!d) { mailLogLine('✖ Request failed — stopped', '#ff6b6b'); break; }
+    const items = d.items || [];
+    items.forEach(function (it) { if (it.ok) { ok++; mailLogLine('✅ ' + it.email + ' — mail sent', '#46d369'); } else { bad++; mailLogLine('❌ ' + it.email + ' — failed: ' + (it.error || ''), '#ff6b6b'); } });
+    if (!items.length) { mailLogLine('ℹ️ ' + (d.note || 'Nothing more to send'), '#f5c518'); break; }
+    left -= items.length;
+    if (!d.sent && d.failed) { mailLogLine('✖ Every mail in this batch failed — stopped', '#ff6b6b'); break; }
+  }
+  mailLogLine((_mailStop ? '⏹ Stopped' : '■ Finished') + ' — sent ' + ok + ', failed ' + bad, '#f5c518');
+  btn.disabled = false; stop.style.display = 'none';
+  mailLoad(); mailHist();
+}
+async function mailHist() {
+  const d = await partnerApi({ action: 'mail_history' }); const el = document.getElementById('mailHist'); if (!d) return;
+  el.style.display = 'block';
+  el.innerHTML = d.rows.length ? d.rows.map(function (r) { return '<div>' + ptEsc(new Date(r.created_at).toLocaleString('en-GB')) + ' · <b>' + (r.kind === 'welcome' ? 'welcome' : 'partner invite') + '</b> → ' + ptEsc(r.email || '(address not saved)') + '</div>'; }).join('') : 'Nothing sent yet.';
 }
 async function ptLoadTitles() {
   const d = await partnerApi({ action: 'titles_list' }); if (!d) return;
