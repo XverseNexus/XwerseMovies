@@ -12,6 +12,7 @@
 
 const C = require('../lib/partner-common');
 const S = require('../lib/partner-settle');
+const MS = require('../lib/mail-service');
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 module.exports = async function handler(req, res) {
@@ -300,6 +301,20 @@ module.exports = async function handler(req, res) {
       const r = await C.sb(`partner_clips?id=eq.${id}`, { method: 'DELETE' });
       if (!r.ok) return res.status(500).json({ error: 'Could not delete' });
       return res.status(200).json({ ok: true });
+    }
+
+    if (b.action === 'mail_status') { if (adminOnly()) return; return res.status(200).json(await MS.status()); }
+    if (b.action === 'mail_test') {
+      if (adminOnly()) return;
+      const r = await MS.sendTest(user);
+      return r.ok ? res.status(200).json({ ok: true, to: user.email }) : res.status(500).json({ error: 'Test mail failed: ' + r.error });
+    }
+    if (b.action === 'mail_blast') {
+      if (adminOnly()) return;
+      const r = await MS.blast(b.limit);
+      if (r.error) return res.status(500).json({ error: r.error });
+      await logIt(null, 'mail_blast', { sent: r.sent });
+      return res.status(200).json(r);
     }
 
     if (b.action === 'titles_set') {
