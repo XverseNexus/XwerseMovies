@@ -268,41 +268,6 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ titles: list });
     }
 
-    // ── promo clips (staff: admin + moderator) ──
-    const cleanUrl = (u) => { u = String(u == null ? '' : u).trim(); if (!u) return ''; try { const x = new URL(u); return x.protocol === 'https:' ? x.toString() : null; } catch (e) { return null; } };
-    if (b.action === 'clips_list') {
-      const rows = await C.sbAll('partner_clips?select=*', 20000, 'tmdb_id.asc,id.asc');
-      return res.status(200).json({ clips: rows });
-    }
-    if (b.action === 'clip_save') {
-      const tmdb = parseInt(b.tmdb_id, 10); if (!tmdb) return res.status(400).json({ error: 'Pick a title' });
-      const type = b.media_type === 'tv' ? 'tv' : 'movie';
-      const name = String(b.name || '').trim().slice(0, 80); if (!name) return res.status(400).json({ error: 'Give the clip a name' });
-      const embed = cleanUrl(b.embed_url), dl = cleanUrl(b.download_url);
-      if (embed === null || dl === null) return res.status(400).json({ error: 'Links must start with https://' });
-      if (!embed && !dl) return res.status(400).json({ error: 'Add an embed link, a download link, or both' });
-      const prom = await C.promotable((await S.getSettings()).promo_hosts, { fresh: true });
-      if (!prom.has(type + ':' + tmdb)) return res.status(400).json({ error: 'This title is not promotable (it needs a free VOE movie)' });
-      const row = { tmdb_id: tmdb, media_type: type, name, note: String(b.note || '').trim().slice(0, 160) || null, embed_url: embed || null, download_url: dl || null, sort: parseInt(b.sort, 10) || 0, active: true };
-      const id = parseInt(b.id, 10);
-      const r = id ? await C.sb(`partner_clips?id=eq.${id}`, { method: 'PATCH', prefer: 'return=representation', body: row })
-                   : await C.sb('partner_clips', { method: 'POST', prefer: 'return=representation', body: { ...row, created_by: user.id } });
-      if (!r.ok) return res.status(500).json({ error: 'Could not save the clip (' + r.status + '). Did you run sql/partner_stage7.sql?' });
-      return res.status(200).json({ ok: true, clip: Array.isArray(r.data) ? r.data[0] : null });
-    }
-    if (b.action === 'clip_set') {
-      const id = parseInt(b.id, 10); if (!id) return res.status(400).json({ error: 'Bad id' });
-      const r = await C.sb(`partner_clips?id=eq.${id}`, { method: 'PATCH', prefer: 'return=representation', body: { active: b.active !== false } });
-      if (!r.ok || !Array.isArray(r.data) || !r.data.length) return res.status(500).json({ error: 'Could not update' });
-      return res.status(200).json({ ok: true });
-    }
-    if (b.action === 'clip_delete') {
-      const id = parseInt(b.id, 10); if (!id) return res.status(400).json({ error: 'Bad id' });
-      const r = await C.sb(`partner_clips?id=eq.${id}`, { method: 'DELETE' });
-      if (!r.ok) return res.status(500).json({ error: 'Could not delete' });
-      return res.status(200).json({ ok: true });
-    }
-
     if (b.action === 'mail_status') { if (adminOnly()) return; return res.status(200).json(await MS.status()); }
     if (b.action === 'mail_history') { if (adminOnly()) return; return res.status(200).json({ rows: await MS.history() }); }
     if (b.action === 'mail_test') {
