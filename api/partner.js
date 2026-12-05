@@ -46,7 +46,7 @@ module.exports = async function handler(req, res) {
 
   try {
     const b = req.body || {};
-    const READ = ['me', 'titles', 'clips', 'stats', 'wallet', 'quiz'].includes(b.action);   // read-only → 30 s user cache
+    const READ = ['me', 'titles', 'stats', 'wallet', 'quiz'].includes(b.action);   // read-only → 30 s user cache
     const user = await C.getUser(req, { cache: READ });
     if (!user) return res.status(401).json({ error: 'Login required' });
     if (b.action === 'welcome_mail') return res.status(200).json(await MS.onFirstLogin(user).catch(e => ({ sent: 0, reason: 'error' })));
@@ -56,7 +56,6 @@ module.exports = async function handler(req, res) {
     if (b.action === 'quiz') return res.status(200).json(Q.getQuiz(b.lang));
     if (b.action === 'join') return res.status(200).json(await join(user, b));
     if (b.action === 'titles') return res.status(200).json(await titles(user));
-    if (b.action === 'clips') return res.status(200).json(await clips(user, b));
     if (b.action === 'stats') return res.status(200).json(await stats(user, b));
     if (b.action === 'wallet') return res.status(200).json(await walletInfo(user));
     if (b.action === 'payout_save') return res.status(200).json(await payoutSave(user, b));
@@ -244,28 +243,10 @@ async function join(user, b) {
 
 async function titles(user) {
   // all independent → one round trip instead of four
-  const [p, cfg0, rows] = await Promise.all([
-    myPartner(user), S.getSettings({ cached: true }),
-    C.sbAll('partner_clips?active=eq.true&select=tmdb_id,media_type', 20000, 'id.asc').catch(() => []),   // table not created yet → no badges
-  ]);
+  const [p, cfg0] = await Promise.all([myPartner(user), S.getSettings({ cached: true })]);
   if (!p) return { titles: [] };
   const prom = await C.promotable(cfg0.promo_hosts);
-  const cnt = {};
-  for (const c of rows) { const k = c.media_type + ':' + c.tmdb_id; cnt[k] = (cnt[k] || 0) + 1; }
-  return { titles: [...prom.values()].filter(t => t.enabled).map(t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title, clips: cnt[t.media_type + ':' + t.tmdb_id] || 0 })) };
-}
-
-// Promo clips of ONE promotable title (only for active partners)
-async function clips(user, b) {
-  const tmdb = parseInt(b.tmdb_id, 10);
-  const type = b.type === 'tv' ? 'tv' : 'movie';
-  const [p, cfg0] = await Promise.all([myPartner(user), S.getSettings({ cached: true })]);
-  if (!p || p.status !== 'active' || !tmdb) return { clips: [] };
-  const prom = await C.promotable(cfg0.promo_hosts);
-  const t = prom.get(type + ':' + tmdb);
-  if (!t || !t.enabled) return { clips: [] };
-  const r = await C.sb(`partner_clips?tmdb_id=eq.${tmdb}&media_type=eq.${type}&active=eq.true&select=id,name,note,embed_url,download_url&order=sort.asc,id.asc&limit=100`);
-  return { clips: Array.isArray(r.data) ? r.data : [] };
+  return { titles: [...prom.values()].filter(t => t.enabled).map(t => ({ tmdb_id: t.tmdb_id, media_type: t.media_type, title: t.title })) };
 }
 
 // What the partner sees: only counted numbers + a rough estimate — never reasons or limits.
