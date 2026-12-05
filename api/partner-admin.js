@@ -13,6 +13,7 @@
 const C = require('../lib/partner-common');
 const S = require('../lib/partner-settle');
 const MS = require('../lib/mail-service');
+const P = require('../lib/push');
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 module.exports = async function handler(req, res) {
@@ -266,6 +267,25 @@ module.exports = async function handler(req, res) {
       const prom = await C.promotable((await S.getSettings()).promo_hosts, { fresh: true });
       const list = [...prom.values()].sort((a, b) => (a.enabled === b.enabled ? 0 : a.enabled ? -1 : 1) || String(a.title).localeCompare(String(b.title)));
       return res.status(200).json({ titles: list });
+    }
+
+    // ── order alerts: web-push devices of admins / moderators ──
+    if (b.action === 'push_key') return res.status(200).json({ configured: P.configured(), public_key: P.publicKey() });
+    if (b.action === 'push_genkeys') {
+      if (adminOnly()) return;
+      if (P.configured()) return res.status(400).json({ error: 'Push keys are already set in Vercel. Delete VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY there first if you really want new ones (all devices must then re-enable alerts).' });
+      return res.status(200).json(P.generateKeys());
+    }
+    if (b.action === 'push_subscribe') {
+      if (!P.configured()) return res.status(400).json({ error: 'Push keys are not set yet' });
+      const r = await P.saveSub(user.id, role, b.subscription, req.headers['user-agent']);
+      return r.ok ? res.status(200).json({ ok: true }) : res.status(400).json({ error: r.error });
+    }
+    if (b.action === 'push_unsubscribe') { if (typeof b.endpoint === 'string') await P.removeEndpoint(b.endpoint); return res.status(200).json({ ok: true }); }
+    if (b.action === 'push_test') {
+      if (!P.configured()) return res.status(400).json({ error: 'Push keys are not set yet' });
+      const r = await P.sendToUsers([user.id], { kind: 'order', title: '🔔 Test alert', body: 'Order alerts are working on this device.', url: '/Admin#requests', tag: 'test' });
+      return res.status(200).json(r);
     }
 
     if (b.action === 'mail_status') { if (adminOnly()) return; return res.status(200).json(await MS.status()); }
