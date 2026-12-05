@@ -3191,21 +3191,45 @@ const XInstall = {
   canPrompt() { return !!this._evt && !this.isStandalone(); },
   onChange(cb) { this._cbs.push(cb); try { cb(); } catch (e) {} },
   _fire() { this._cbs.forEach(f => { try { f(); } catch (e) {} }); },
+  _wait(ms) { return new Promise(res => { if (this._evt) return res(); const t = setTimeout(done, ms); const cb = () => { if (this._evt) done(); }; function done() { clearTimeout(t); res(); } this._cbs.push(cb); }); },
   async prompt() {
+    if (!this._evt && !this.isStandalone() && !this.isIOS()) await this._wait(2500);   // Chrome may still be deciding
     if (this._evt) { const e = this._evt; this._evt = null; this._fire(); try { e.prompt(); await e.userChoice; } catch (x) {} return; }
     this.help();
+  },
+  // find out WHY the browser did not offer the install prompt
+  async diagnose() {
+    const out = [];
+    try {
+      if (this.isStandalone()) return ['You are already using the installed app.'];
+      if (!window.isSecureContext) out.push('Page is not on HTTPS.');
+      const ua = navigator.userAgent;
+      if (/FBAN|FBAV|Instagram|Line\/|; wv\)|WhatsApp|Snapchat|GSA\//i.test(ua)) out.push('You are in an in-app browser (Instagram / WhatsApp / Google app…). Open the link in <b>Chrome</b>.');
+      else if (/Firefox\//i.test(ua) && !/Android/i.test(ua)) out.push('Firefox on desktop cannot install web apps. Use Chrome or Edge.');
+      else if (/Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Edg|SamsungBrowser|OPR/i.test(ua) && !this.isIOS()) out.push('Safari on Mac cannot show an install button — use Chrome / Edge, or Safari → File → Add to Dock.');
+      if (navigator.getInstalledRelatedApps) { try { const a = await navigator.getInstalledRelatedApps(); if (a && a.length) out.push('The app seems to be installed already — look for “XwerseMovies” on your home screen / app drawer, or tap ⋮ → <b>Open in app</b>.'); } catch (e) {} }
+      let man = null;
+      try { const r = await fetch('/manifest.json', { cache: 'no-store' }); if (!r.ok) out.push('manifest.json not reachable (' + r.status + ').'); else man = await r.json(); } catch (e) { out.push('manifest.json could not be loaded.'); }
+      if (man) {
+        for (const ic of (man.icons || [])) { try { const r = await fetch(ic.src, { cache: 'no-store' }); if (!r.ok) out.push('Icon missing on the server: <code>' + ic.src + '</code> (' + r.status + ') — upload the <b>icons</b> folder.'); } catch (e) { out.push('Icon not loadable: ' + ic.src); } }
+      }
+      if ('serviceWorker' in navigator) { try { const reg = await navigator.serviceWorker.getRegistration(); if (!reg) out.push('Service worker is not registered yet — reload once and wait 10 seconds.'); } catch (e) {} } else out.push('This browser has no service-worker support.');
+      if (!out.length) out.push('Everything on our side is fine. Chrome only offers the install prompt after you have used the site for a short while, and it stays silent for weeks if the prompt was dismissed earlier. Use the browser menu (⋮) → <b>Install app</b> / <b>Add to Home screen</b>.');
+    } catch (e) { out.push('Menu (⋮) → Install app / Add to Home screen.'); }
+    return out;
   },
   help() {
     const old = document.getElementById('xvInstHelp'); if (old) old.remove();
     const ios = this.isIOS();
     const steps = ios
       ? 'Tap the <b>Share</b> button (square with an arrow) in Safari → <b>Add to Home Screen</b> → <b>Add</b>.'
-      : 'Open the browser menu (⋮) → <b>Install app</b> or <b>Add to Home screen</b>. If you do not see it, open this site in Chrome.';
+      : 'Open the browser menu (⋮) → <b>Install app</b> or <b>Add to Home screen</b>.';
     const d = document.createElement('div'); d.id = 'xvInstHelp';
     d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:20px';
-    d.innerHTML = '<div style="background:#181818;color:#fff;border-radius:14px;max-width:360px;width:100%;padding:22px;font-family:Barlow,Arial,sans-serif;line-height:1.6"><div style="font-size:1.1rem;font-weight:700;margin-bottom:8px">📲 Install XwerseMovies</div><div style="font-size:.92rem;color:#ccc">' + steps + '</div><button style="margin-top:16px;background:#E50914;color:#fff;border:0;border-radius:6px;padding:10px 22px;font-weight:700;cursor:pointer">Got it</button></div>';
+    d.innerHTML = '<div style="background:#181818;color:#fff;border-radius:14px;max-width:380px;width:100%;padding:22px;font-family:Barlow,Arial,sans-serif;line-height:1.6;max-height:90vh;overflow:auto"><div style="font-size:1.1rem;font-weight:700;margin-bottom:8px">📲 Install XwerseMovies</div><div style="font-size:.92rem;color:#ccc">' + steps + '</div><div id="xvInstWhy" style="font-size:.8rem;color:#f5a623;margin-top:12px"></div><button style="margin-top:16px;background:#E50914;color:#fff;border:0;border-radius:6px;padding:10px 22px;font-weight:700;cursor:pointer">Got it</button></div>';
     d.onclick = (e) => { if (e.target === d || e.target.tagName === 'BUTTON') d.remove(); };
     document.body.appendChild(d);
+    if (!ios) this.diagnose().then(list => { const w = document.getElementById('xvInstWhy'); if (w) w.innerHTML = '<b>Why no automatic install?</b><br>• ' + list.join('<br>• '); });
   },
   _banner() {
     try {
