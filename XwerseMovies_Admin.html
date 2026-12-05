@@ -23,7 +23,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="theme-color" content="#E50914">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -291,6 +292,8 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
   </div>
   <div class="nav-r">
     <span class="badge">🔐 ADMIN</span>
+    <button class="btn-view" id="btnSound" onclick="toggleSound()" title="Order sound on/off">🔊</button>
+    <button class="btn-view" id="btnInstall" style="display:none" onclick="XInstall.prompt()">📲 Install app</button>
     <button class="btn-view" onclick="window.open('/Home','_blank')">👁 View Site</button>
   </div>
 </nav>
@@ -764,6 +767,19 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
       <div class="psub">Only paid requests appear here. Paste the watch link and tap <b>Give Access</b> — the user is notified automatically.</div>
 
       <div class="fc" style="margin-bottom:16px">
+        <div class="fc-title"><div class="fc-ico">🔔</div> Order alerts on this device</div>
+        <div id="alStatus" style="font-size:.84rem;line-height:1.7;margin-bottom:10px;color:rgba(255,255,255,.75)">Checking…</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn-add" id="alOn" onclick="pushEnable()">🔔 Turn ON alerts</button>
+          <button class="btn-add" style="background:#333" onclick="pushTest()">Send test alert</button>
+          <button class="btn-add" style="background:#333" onclick="chimeTest()">▶ Play sound</button>
+          <button class="btn-add" id="alKeys" style="background:#333;display:none" onclick="pushGenKeys()">🔑 Generate keys (one time)</button>
+        </div>
+        <div id="alKeyBox" style="display:none;margin-top:12px;font-size:.78rem;line-height:1.7;background:#101010;border-radius:8px;padding:12px;word-break:break-all"></div>
+        <div style="font-size:.74rem;color:rgba(255,255,255,.5);margin-top:10px;line-height:1.6">Every paid order: e-mail to all admins + moderators, push alert on every device that turned alerts ON, and a chime while this page or the app is open. <b>iPhone:</b> first Add to Home Screen, open the app from there, then turn alerts ON.</div>
+      </div>
+
+      <div class="fc" style="margin-bottom:16px">
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <input type="text" id="reqSearch" class="fi" placeholder="Search by title, name or email..."
             style="flex:2;min-width:200px" onkeydown="if(event.key==='Enter')loadRequests()">
@@ -909,6 +925,9 @@ window.addEventListener('load', async () => {
   loadPaidMap();
   await loadDashboard();
   initModeratorAccess(); // show Moderators sidebar button for full admins
+  OW.start();
+  alInit();
+  if (location.hash === '#requests') nav('requests', document.querySelector("[onclick*=\"nav('requests'\"]"));
 });
 
 // ─────────────────────────────────────────
@@ -1238,6 +1257,121 @@ async function mailHist() {
   const d = await partnerApi({ action: 'mail_history' }); const el = document.getElementById('mailHist'); if (!d) return;
   el.style.display = 'block';
   el.innerHTML = d.rows.length ? d.rows.map(function (r) { return '<div>' + ptEsc(new Date(r.created_at).toLocaleString('en-GB')) + ' · <b>' + (r.kind === 'welcome' ? 'welcome' : 'partner invite') + '</b> → ' + ptEsc(r.email || '(address not saved)') + '</div>'; }).join('') : 'Nothing sent yet.';
+}
+
+// ─────────────────────────────────────────
+//  ORDER ALERTS: live badge + chime + push
+// ─────────────────────────────────────────
+var _soundOn = (function () { try { return localStorage.getItem('xv_adm_sound') !== '0'; } catch (e) { return true; } })();
+var _ac = null;
+function _audio() { try { if (!_ac) _ac = new (window.AudioContext || window.webkitAudioContext)(); if (_ac.state === 'suspended') _ac.resume(); } catch (e) {} return _ac; }
+document.addEventListener('click', () => { _audio(); }, { once: true });
+function playChime() {
+  if (!_soundOn) return;
+  const ac = _audio(); if (!ac) return;
+  const t0 = ac.currentTime + 0.02;
+  // "ka-ching": three bright bell notes (E6, G#6, B6) with a soft shimmer
+  [[1318.5, 0], [1661.2, 0.13], [1975.5, 0.26]].forEach(function (n) {
+    [1, 2.01].forEach(function (mult, k) {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = k ? 'triangle' : 'sine'; o.frequency.value = n[0] * mult;
+      const st = t0 + n[1], pk = k ? 0.05 : 0.22;
+      g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(pk, st + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, st + (n[1] > 0.2 ? 1.1 : 0.55));
+      o.connect(g); g.connect(ac.destination); o.start(st); o.stop(st + 1.2);
+    });
+  });
+}
+function chimeTest() { const was = _soundOn; _soundOn = true; playChime(); _soundOn = was; if (!was) showToast('🔇 Sound is muted (top bar 🔇) — this was only a test'); }
+function toggleSound() {
+  _soundOn = !_soundOn; try { localStorage.setItem('xv_adm_sound', _soundOn ? '1' : '0'); } catch (e) {}
+  document.getElementById('btnSound').textContent = _soundOn ? '🔊' : '🔇'; if (_soundOn) playChime();
+}
+var OW = {
+  seen: null, timer: null, base: document.title, n: 0,
+  start() {
+    document.getElementById('btnSound').textContent = _soundOn ? '🔊' : '🔇';
+    this.poll(true);
+    this.timer = setInterval(() => { if (!document.hidden) this.poll(); }, 20000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); });
+  },
+  async poll(silent) {
+    try {
+      const { data, count, error } = await getSB().from('requests')
+        .select('id,title,user_name,user_email,price,request_type,created_at', { count: 'exact' })
+        .eq('payment_status', 'paid').or('status.is.null,status.not.in.(completed,rejected)')
+        .order('created_at', { ascending: false }).limit(20);
+      if (error) return;
+      const rows = data || [], ids = new Set(rows.map(r => r.id));
+      const fresh = this.seen ? rows.filter(r => !this.seen.has(r.id)) : [];
+      this.seen = ids; this.n = count || 0;
+      const el = document.getElementById('sbReqCnt');
+      if (el) { el.textContent = this.n; el.style.display = this.n ? 'inline-block' : 'none'; }
+      document.title = this.n ? '(' + this.n + ') ' + this.base : this.base;
+      if (fresh.length && !silent) this.alert(fresh);
+    } catch (e) {}
+  },
+  alert(rows) {
+    playChime();
+    const r = rows[0];
+    showToast('🛒 New order: ' + (r.title || 'title') + (r.price ? ' · ₹' + r.price : '') + ' — ' + (r.user_name || r.user_email || 'a user') + (rows.length > 1 ? ' (+' + (rows.length - 1) + ' more)' : ''));
+  },
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
+  const m = e.data || {};
+  if (m.type === 'xv-push' && m.kind === 'order') { playChime(); OW.poll(true); }
+  if (m.type === 'xv-open' && /#requests/.test(m.url || '')) nav('requests', document.querySelector("[onclick*=\"nav('requests'\"]"));
+});
+
+async function swReg() {
+  // make sure the service worker is registered on this page too (staff may open /Admin directly), but never hang
+  try { await navigator.serviceWorker.register('/sw.js'); } catch (e) {}
+  return Promise.race([navigator.serviceWorker.ready, new Promise((_, rej) => setTimeout(() => rej(new Error('Service worker is not ready yet — reload the page and try again')), 8000))]);
+}
+function _b64u8(b64) { const p = '='.repeat((4 - b64.length % 4) % 4), r = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); }
+var _pushCfg = null;
+async function alInit() {
+  const el = document.getElementById('alStatus'), on = document.getElementById('alOn');
+  XInstall.onChange(() => { document.getElementById('btnInstall').style.display = XInstall.canPrompt() ? '' : 'none'; });
+  const k = await partnerApi({ action: 'push_key' }); if (!k) { el.textContent = 'Could not check.'; return; }
+  _pushCfg = k;
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  let sub = null; if (supported) { try { sub = await (await swReg()).pushManager.getSubscription(); } catch (e) {} }
+  const perm = supported ? Notification.permission : 'unsupported';
+  const lines = [];
+  if (!k.configured) lines.push('<span style="color:#f5c518">⚠️ Push keys are not set yet. Admin: click "Generate keys", copy both into Vercel, redeploy.</span>');
+  else if (!supported) lines.push('<span style="color:#f5c518">⚠️ This browser cannot receive push. iPhone: Add to Home Screen and open the app from there.</span>');
+  else if (perm === 'denied') lines.push('<span style="color:#ff6b6b">❌ Notifications are blocked for this site. Allow them in the browser/site settings, then reload.</span>');
+  else if (sub && perm === 'granted') lines.push('<span style="color:#46d369">✅ Push alerts are ON for this device.</span>');
+  else lines.push('Push alerts are OFF on this device.');
+  el.innerHTML = lines.join('<br>');
+  on.style.display = (k.configured && supported && !(sub && perm === 'granted')) ? '' : 'none';
+  document.getElementById('alKeys').style.display = (!k.configured && window._isFullAdmin) ? '' : 'none';
+}
+async function pushEnable() {
+  try {
+    if (!_pushCfg || !_pushCfg.configured) { showToast('❌ Push keys are not set yet'); return; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { showToast('❌ Notifications were not allowed'); alInit(); return; }
+    const reg = await swReg();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: _b64u8(_pushCfg.public_key) }); }
+      catch (e) { const old = await reg.pushManager.getSubscription(); if (old) await old.unsubscribe(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: _b64u8(_pushCfg.public_key) }); }
+    }
+    const d = await partnerApi({ action: 'push_subscribe', subscription: sub.toJSON() });
+    if (d) { showToast('✅ Alerts ON for this device'); _audio(); }
+  } catch (e) { showToast('❌ ' + (e && e.message || 'Could not turn on alerts')); }
+  alInit();
+}
+async function pushTest() {
+  const d = await partnerApi({ action: 'push_test' });
+  if (d) showToast(d.sent ? '✅ Test alert sent to ' + d.sent + ' device(s)' : 'ℹ️ No device has alerts ON yet — press "Turn ON alerts" first');
+}
+async function pushGenKeys() {
+  const d = await partnerApi({ action: 'push_genkeys' }); if (!d) return;
+  const b = document.getElementById('alKeyBox'); b.style.display = 'block';
+  b.innerHTML = 'In Vercel → project xverse-movies → Settings → Environment Variables add these two (Production), then Redeploy. <b>Do not share the private key.</b><br><br>' +
+    '<b>VAPID_PUBLIC_KEY</b><br><code>' + ptEsc(d.publicKey) + '</code><br><br><b>VAPID_PRIVATE_KEY</b><br><code>' + ptEsc(d.privateKey) + '</code><br><br><span style="color:#f5c518">This is shown only now. Copy it before you leave this page.</span>';
 }
 async function ptLoadTitles() {
   const d = await partnerApi({ action: 'titles_list' }); if (!d) return;
@@ -2564,12 +2698,7 @@ async function loadRequests() {
   let items = await DB.getAllRequests({ status: (status && status !== 'todo') ? status : null, search });
   if (status === 'todo') items = items.filter(r => r.status !== 'completed' && r.status !== 'rejected');
 
-  const cntEl = document.getElementById('sbReqCnt');
-  if (cntEl) {
-    const pendingCount = items.filter(r => r.status !== 'completed' && r.status !== 'rejected').length;
-    cntEl.textContent = pendingCount;
-    cntEl.style.display = pendingCount ? 'inline-block' : 'none';
-  }
+  OW.poll(true);
 
   if (!items.length) {
     el.innerHTML = `<div class="empty"><div class="empty-ico">📋</div><div style="font-size:.84rem;color:var(--muted)">No paid requests waiting for you 🎉</div></div>`;
