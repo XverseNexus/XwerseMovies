@@ -3179,3 +3179,51 @@ if ('serviceWorker' in navigator) {
     }
   });
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   XInstall — "Install the app" (PWA). Captures the browser's install prompt, offers a button anywhere
+   (XInstall.prompt()), a gentle banner on /Home, and iPhone / other-browser instructions.
+   ═══════════════════════════════════════════════════════════════════════════ */
+const XInstall = {
+  _evt: null, _cbs: [],
+  isStandalone() { try { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } },
+  isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream; },
+  canPrompt() { return !!this._evt && !this.isStandalone(); },
+  onChange(cb) { this._cbs.push(cb); try { cb(); } catch (e) {} },
+  _fire() { this._cbs.forEach(f => { try { f(); } catch (e) {} }); },
+  async prompt() {
+    if (this._evt) { const e = this._evt; this._evt = null; this._fire(); try { e.prompt(); await e.userChoice; } catch (x) {} return; }
+    this.help();
+  },
+  help() {
+    const old = document.getElementById('xvInstHelp'); if (old) old.remove();
+    const ios = this.isIOS();
+    const steps = ios
+      ? 'Tap the <b>Share</b> button (square with an arrow) in Safari → <b>Add to Home Screen</b> → <b>Add</b>.'
+      : 'Open the browser menu (⋮) → <b>Install app</b> or <b>Add to Home screen</b>. If you do not see it, open this site in Chrome.';
+    const d = document.createElement('div'); d.id = 'xvInstHelp';
+    d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:20px';
+    d.innerHTML = '<div style="background:#181818;color:#fff;border-radius:14px;max-width:360px;width:100%;padding:22px;font-family:Barlow,Arial,sans-serif;line-height:1.6"><div style="font-size:1.1rem;font-weight:700;margin-bottom:8px">📲 Install XwerseMovies</div><div style="font-size:.92rem;color:#ccc">' + steps + '</div><button style="margin-top:16px;background:#E50914;color:#fff;border:0;border-radius:6px;padding:10px 22px;font-weight:700;cursor:pointer">Got it</button></div>';
+    d.onclick = (e) => { if (e.target === d || e.target.tagName === 'BUTTON') d.remove(); };
+    document.body.appendChild(d);
+  },
+  _banner() {
+    try {
+      if (this.isStandalone() || !/^\/(Home)?$|XwerseMovies_Home/.test(location.pathname) || location.pathname === '/') return;
+      if (document.getElementById('xvInstBar')) return;
+      const t = parseInt(localStorage.getItem('xv_inst_dismiss') || '0', 10);
+      if (t && Date.now() - t < 14 * 86400000) return;
+      if (!this._evt && !this.isIOS()) return;
+      const b = document.createElement('div'); b.id = 'xvInstBar';
+      b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:76px;z-index:9000;background:#1c1c1c;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 30px rgba(0,0,0,.5);font-family:Barlow,Arial,sans-serif;max-width:520px;margin:0 auto';
+      b.innerHTML = '<img src="/icons/icon-192.png" width="42" height="42" style="border-radius:10px" alt=""><div style="flex:1;min-width:0"><div style="color:#fff;font-weight:700;font-size:.92rem">Install XwerseMovies</div><div style="color:#aaa;font-size:.76rem">Full-screen app on your home screen</div></div><button id="xvInstGo" style="background:#E50914;color:#fff;border:0;border-radius:6px;padding:8px 16px;font-weight:700;cursor:pointer">Install</button><button id="xvInstX" aria-label="Close" style="background:none;border:0;color:#999;font-size:1.1rem;cursor:pointer">✕</button>';
+      document.body.appendChild(b);
+      document.getElementById('xvInstGo').onclick = () => { b.remove(); XInstall.prompt(); };
+      document.getElementById('xvInstX').onclick = () => { b.remove(); try { localStorage.setItem('xv_inst_dismiss', String(Date.now())); } catch (e) {} };
+    } catch (e) {}
+  },
+};
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); XInstall._evt = e; XInstall._fire(); setTimeout(() => XInstall._banner(), 6000); });
+window.addEventListener('appinstalled', () => { XInstall._evt = null; XInstall._fire(); const b = document.getElementById('xvInstBar'); if (b) b.remove(); });
+window.addEventListener('load', () => { if (XInstall.isIOS()) setTimeout(() => XInstall._banner(), 8000); });
+window.XInstall = XInstall;
