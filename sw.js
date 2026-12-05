@@ -3,7 +3,7 @@
 //  Handles: offline support, app shell caching, background sync
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME    = 'xwerse-v95';
+const CACHE_NAME    = 'xwerse-v97';
 const SHELL_TIMEOUT = 3000; // ms before falling back to cache
 
 // App shell — these files are cached on install
@@ -193,3 +193,29 @@ function offlineFallback(url) {
     }
   );
 }
+
+// ── Web Push (order alerts for staff; later user alerts) ─────────────────────────────────────────
+self.addEventListener('push', event => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { body: event.data ? event.data.text() : '' }; }
+  event.waitUntil((async () => {
+    // an open Xwerse window plays the chime itself
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    wins.forEach(w => { try { w.postMessage({ type: 'xv-push', kind: d.kind || '', data: d }); } catch (e) {} });
+    await self.registration.showNotification(d.title || 'XwerseMovies', {
+      body: d.body || '', icon: '/icons/icon-192.png', tag: d.tag || undefined, renotify: !!d.tag,
+      vibrate: [200, 100, 200, 100, 400], requireInteraction: !!d.sticky, data: { url: d.url || '/' },
+    });
+  })());
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if (new URL(w.url).origin === self.location.origin) { await w.focus(); try { w.postMessage({ type: 'xv-open', url }); } catch (e) {} if ('navigate' in w && !w.url.includes(url.split('#')[0])) { try { await w.navigate(url); } catch (e) {} } return; }
+    }
+    await self.clients.openWindow(url);
+  })());
+});
