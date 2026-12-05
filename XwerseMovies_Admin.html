@@ -280,11 +280,6 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
 .eg-row input:focus{outline:none;border-color:var(--red,#E50914)}
 @media(max-width:700px){.eg-row{grid-template-columns:1fr}.eg-row.h{display:none}}
 .eg-on .sl-card.paid{display:none}
-.cl-pick{position:relative}
-.cl-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:50;background:#1c1c1c;border:1px solid rgba(255,255,255,.18);border-radius:10px;max-height:260px;overflow-y:auto;box-shadow:0 12px 30px rgba(0,0,0,.6)}
-.cl-menu div{padding:9px 12px;cursor:pointer;font-size:.85rem;border-bottom:1px solid rgba(255,255,255,.05);color:#fff}
-.cl-menu div:hover,.cl-menu div.on{background:#E50914}
-.cl-menu .cl-none{color:rgba(255,255,255,.5);cursor:default}.cl-menu .cl-none:hover{background:none}
 </style>
 </head>
 <body>
@@ -728,24 +723,6 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
           <button class="btn-add" onclick="ptSaveSettings()">Save</button>
           <span id="ptLearned" style="color:#46d369;font-size:.8rem"></span>
         </div>
-      </div>
-
-      <div class="fc" style="margin-bottom:16px">
-        <div class="fc-title"><div class="fc-ico">🎞️</div> Best moments (high-retention clips for partners)</div>
-        <div style="font-size:.8rem;color:rgba(255,255,255,.55);margin-bottom:12px;line-height:1.6">Add the best-retention moments of a title. Partners tap the title in their dashboard, preview the clip and download it for promotion. Paste the <b>embed link</b> (preview) and/or the <b>download link</b>. Both must start with https://. Admin and moderators can add or remove clips.</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
-          <div class="cl-pick">
-            <input id="clSearch" class="fi" autocomplete="off" placeholder="🔍 Search movie… (tap to choose)" onfocus="clOpen(true)" oninput="clFilter()" onkeydown="clKey(event)">
-            <input type="hidden" id="clTitle">
-            <div id="clMenu" class="cl-menu" style="display:none"></div>
-          </div>
-          <input id="clName" class="fi" maxlength="80" placeholder="Clip name (e.g. Climax fight)">
-          <input id="clNote" class="fi" maxlength="160" placeholder="Note for partner (optional, e.g. 0:45, vertical)">
-          <input id="clEmbed" class="fi" placeholder="Embed link (File Moon) https://…">
-          <input id="clDl" class="fi" placeholder="Download link https://…">
-        </div>
-        <div style="margin-top:10px"><button class="btn-add" onclick="clAdd()">Add clip</button></div>
-        <div id="clList" style="font-size:.8rem;margin-top:14px"></div>
       </div>
 
       <div class="fc" id="mailCard" style="margin-bottom:16px;display:none">
@@ -1211,7 +1188,6 @@ async function ptInit() {
     '<br>VPN / proxy detection: ' + (d.vpn_check ? '<b style="color:#46d369">ON</b>' : '<b style="color:#f5c518">OFF</b> (add IPAPI_KEY in Vercel to turn it on)');
   document.getElementById('ptMake').style.display = _ptCode ? 'none' : 'inline-block';
   ptLoadTitles();
-  clLoad();
   ptLoadSettings();
   mailLoad();
 }
@@ -1276,58 +1252,6 @@ async function ptLoadTitles() {
       (link ? '<button class="tab-btn" onclick="ptCopy(this)" data-l="' + ptEsc(link) + '">Copy test link</button>' : '') + '</div>';
   }).join('');
 }
-let _clTitles = [];
-async function clLoad() {
-  const t = await partnerApi({ action: 'titles_list' }), c = await partnerApi({ action: 'clips_list' });
-  if (!t || !c) return;
-  _clTitles = t.titles.filter(x => x.enabled);
-  _clTitles.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
-  clFilter(true);
-  const name = (k) => { const x = _clTitles.find(y => y.media_type + ':' + y.tmdb_id === k); return x ? (x.title || k) : k; };
-  const el = document.getElementById('clList');
-  if (!c.clips.length) { el.innerHTML = '<div style="color:var(--muted)">No clips yet.</div>'; return; }
-  el.innerHTML = c.clips.map(x => {
-    const k = x.media_type + ':' + x.tmdb_id;
-    return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.07)">' +
-      '<b>' + ptEsc(name(k)) + '</b> · ' + ptEsc(x.name) + (x.note ? ' <span style="color:var(--muted)">(' + ptEsc(x.note) + ')</span>' : '') +
-      ' <span style="color:var(--muted)">' + (x.embed_url ? '▶ embed ' : '') + (x.download_url ? '⬇ download' : '') + '</span> ' +
-      '<span style="color:' + (x.active ? '#46d369' : '#f55') + '">' + (x.active ? 'LIVE' : 'HIDDEN') + '</span>' +
-      '<button class="tab-btn" onclick="clSet(' + x.id + ',' + (!x.active) + ')">' + (x.active ? 'Hide' : 'Show') + '</button>' +
-      '<button class="tab-btn" onclick="clDel(' + x.id + ')">Delete</button></div>';
-  }).join('');
-}
-let _clIdx = -1, _clShown = [];
-function clOpen(on) { const m = document.getElementById('clMenu'); m.style.display = on ? 'block' : 'none'; if (on) clFilter(); }
-function clFilter(quiet) {
-  const q = (document.getElementById('clSearch').value || '').trim().toLowerCase();
-  _clShown = _clTitles.filter(x => !q || String(x.title || '').toLowerCase().includes(q) || String(x.tmdb_id).includes(q));
-  _clIdx = -1;
-  const m = document.getElementById('clMenu');
-  m.innerHTML = _clShown.length ? _clShown.map((x, i) => '<div data-i="' + i + '">' + ptEsc(x.title || ('#' + x.tmdb_id)) + ' <span style="color:rgba(255,255,255,.4);font-size:.72rem">' + (x.media_type === 'tv' ? 'Series' : 'Film') + '</span></div>').join('') : '<div class="cl-none">No promotable title matches</div>';
-  m.querySelectorAll('[data-i]').forEach(d => d.onmousedown = (e) => { e.preventDefault(); clPick(+d.dataset.i); });
-  if (!quiet && m.style.display === 'none') m.style.display = 'block';
-}
-function clPick(i) {
-  const x = _clShown[i]; if (!x) return;
-  document.getElementById('clTitle').value = x.media_type + ':' + x.tmdb_id;
-  document.getElementById('clSearch').value = x.title || ('#' + x.tmdb_id);
-  clOpen(false);
-}
-function clKey(e) {
-  const m = document.getElementById('clMenu'), items = m.querySelectorAll('[data-i]');
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); clOpen(true); _clIdx = Math.max(0, Math.min(items.length - 1, _clIdx + (e.key === 'ArrowDown' ? 1 : -1))); items.forEach((d, i) => d.classList.toggle('on', i === _clIdx)); if (items[_clIdx]) items[_clIdx].scrollIntoView({ block: 'nearest' }); }
-  else if (e.key === 'Enter') { e.preventDefault(); clPick(_clIdx >= 0 ? _clIdx : 0); }
-  else if (e.key === 'Escape') clOpen(false);
-}
-document.addEventListener('click', (e) => { if (!e.target.closest('.cl-pick')) { const m = document.getElementById('clMenu'); if (m) m.style.display = 'none'; } });
-async function clAdd() {
-  const v = document.getElementById('clTitle').value; if (!v) { showToast('❌ Search and choose a movie first'); return; }
-  const [mt, id] = v.split(':');
-  const d = await partnerApi({ action: 'clip_save', media_type: mt, tmdb_id: id, name: document.getElementById('clName').value, note: document.getElementById('clNote').value, embed_url: document.getElementById('clEmbed').value, download_url: document.getElementById('clDl').value });
-  if (d && d.ok) { ['clName', 'clNote', 'clEmbed', 'clDl'].forEach(i => document.getElementById(i).value = ''); showToast('✅ Clip added'); clLoad(); }
-}
-async function clSet(id, active) { const d = await partnerApi({ action: 'clip_set', id, active }); if (d && d.ok) clLoad(); }
-async function clDel(id) { if (!confirm('Delete this clip?')) return; const d = await partnerApi({ action: 'clip_delete', id }); if (d && d.ok) { showToast('🗑️ Deleted'); clLoad(); } }
 function ptCopy(btn) { const l = btn.getAttribute('data-l'); (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => showToast('✅ Link copied'), () => prompt('Copy this link:', l)); }
 async function ptReport() {
   const d = await partnerApi({ action: 'report', from: document.getElementById('ptFrom').value, to: document.getElementById('ptTo').value, host: document.getElementById('ptHost').value.trim() });
