@@ -1,7 +1,8 @@
 {
   "functions": {
     "api/partner-admin.js": { "maxDuration": 60 },
-    "api/partner.js": { "maxDuration": 30 }
+    "api/partner.js": { "maxDuration": 30 },
+    "api/cashfree-request-webhook.js": { "maxDuration": 30 }
   },
   "cleanUrls": false,
   "trailingSlash": false,
