@@ -159,6 +159,12 @@ module.exports = async function handler(req, res) {
       }]),
     }).catch((e) => console.error('cashfree-request-webhook: notification insert failed', e));
 
+    // Tell the staff (e-mail + push). Never allowed to break the payment flow; waits at most ~8 s.
+    if (isSuccess) {
+      try { await require('../lib/staff-alerts').orderPaid({ ...row, payment_status: 'paid' }); }
+      catch (e) { console.error('cashfree-request-webhook: staff alert failed', e && e.message); }
+    }
+
     res.status(200).json({ received: true, status: newStatus });
   } catch (err) {
     console.error('cashfree-request-webhook error:', err);
