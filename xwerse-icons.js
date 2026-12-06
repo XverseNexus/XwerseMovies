@@ -37,6 +37,32 @@
     bolt: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
     mute: '<path d="M11 5 6 9H2v6h4l5 4zM23 9l-6 6M17 9l6 6"/>',
     vol: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+    play: '<path fill="currentColor" stroke="none" d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/>',
+    hourglass: '<path d="M5 22h14M5 2h14M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2"/>',
+    phone2: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+    ul: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/>',
+    receipt: '<path d="M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2l-3 2-3-2-2 2-2-2-3 2z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    flask: '<path d="M9 2h6M10 2v6L4 20a1.5 1.5 0 0 0 1.4 2h13.2a1.5 1.5 0 0 0 1.4-2L14 8V2M7 15h10"/>',
+    key: '<path d="m21 2-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
+    ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+    bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/>',
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
+    crown: '<path d="M2 20h20M4 20 2 6l6 5 4-7 4 7 6-5-2 14"/>',
+    starO: '<path d="m12 2 3.1 6.6 7 .8-5.2 4.8 1.4 7L12 17.5 5.7 21.2l1.4-7L1.9 9.4l7-.8z"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    pkg: '<path d="m7.5 4.3 9 5.2M21 8v8a2 2 0 0 1-1 1.7l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.7l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
+    mask2: '<path d="M2 5c3-1 6-1 9 0v7a5 5 0 0 1-9 3zM13 5c3-1 6-1 9 0v10a5 5 0 0 1-9 3z" /><path d="M5.5 9h.01M8.5 9h.01M16 9h.01M19 9h.01M4.5 13c1.5 1 3.5 1 5 0M15 14c1.5-1 3.5-1 5 0"/>',
+    smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+    ghost: '<path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>',
+    rocket: '<path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2.2 2.2 0 0 0-2.9-.1zM12 15l-3-3a22 22 0 0 1 2-3.9A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22.4 22.4 0 0 1-4 2zM9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/>',
+    palette: '<path d="M12 2a10 10 0 1 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 22 11c0-5-4.5-9-10-9z"/><path d="M7 11h.01M10 7h.01M15 7h.01"/>',
+    spark: '<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16v4M17 18h4"/>',
+    dotG: '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>',
     up: '<path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.3a2 2 0 0 0 2-1.7l1.4-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/>',
     down: '<g transform="rotate(180 12 12)"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.3a2 2 0 0 0 2-1.7l1.4-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></g>',
     heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/>',
@@ -66,12 +92,13 @@
     '✓': ['check'], '✔': ['check'], '✔️': ['check'], '✕': ['x'], '✖': ['x'], '✖️': ['x'], '✗': ['x'],
     '✅': ['okc', '#46d369'], '❌': ['nok', '#e50914'], '⚠️': ['warn', '#f5a623'], '⚠': ['warn', '#f5a623'],
     '🎬': ['film'], '📺': ['tv'], '🔒': ['lock'], '🔐': ['lock'], '🔓': ['lock'], '🗑️': ['trash'], '🗑': ['trash'],
-    '⚙️': ['gear'], '⚙': ['gear'], '👤': ['user'], '👥': ['users'], '🤝': ['users'], '🕐': ['clock'], '⏱️': ['clock'], '⏰': ['clock'], '🕒': ['clock'],
+    '⚙️': ['gear'], '⚙': ['gear'], '👤': ['user'], '👥': ['users'], '🕐': ['clock'], '⏱️': ['clock'], '⏰': ['clock'], '🕒': ['clock'],
     '🏠': ['home'], '🛡️': ['shield'], '🛡': ['shield'], '📧': ['mail'], '✉️': ['mail'], '📞': ['phone'], '🏢': ['building'],
     '💳': ['card'], '⚖️': ['scale'], '⚖': ['scale'], '💰': ['coin'], '💸': ['coin'], '💵': ['coin'], '📊': ['chart'], '📈': ['chart'],
     '💾': ['save'], '⭐': ['star'], '★': ['star'], '⚡': ['bolt'], '🔇': ['mute'], '🔊': ['vol'], '🔉': ['vol'], '👍': ['up'], '👎': ['down'], '❤️': ['heart'], '❤': ['heart'],
     '➕': ['plus'], '➖': ['minus'], '⬇️': ['dl'], '⬇': ['dl'], '🔗': ['link'], '📋': ['clip'], '📝': ['edit'], '✏️': ['edit'], '📘': ['book'], '📖': ['book'],
     '💬': ['chat'], '📢': ['mega'], '📣': ['mega'], '☰': ['menu'], '↻': ['refresh'], '🔄': ['refresh'], '↩️': ['undo'], '↩': ['undo'],
+    '▶': ['play'], '⏹': ['stop'], '⏳': ['hourglass'], '📲': ['phone2'], '👁': ['eye'], '📥': ['dl'], '📤': ['ul'], '📭': ['inbox'], '🧾': ['receipt'], '🧪': ['flask'], '🔑': ['key'], '⛔': ['ban'], '🚫': ['ban'], '💡': ['bulb'], '↺': ['refresh'], '🚪': ['logout'], '🖼': ['image'], '💲': ['coin'], '🌐': ['globe'], '🌍': ['globe'], '👑': ['crown'], '☆': ['starO'], '📜': ['list'], '📦': ['pkg'], '🧒': ['user'], '🟢': ['dotG', '#46d369'], '🔵': ['dotG', '#4a90e2'], '⚫': ['dotG', '#777'], '🤝': ['share'], '🎭': ['mask2'], '😂': ['smile'], '👻': ['ghost'], '🚀': ['rocket'], '🔪': ['eye'], '🎨': ['palette'], '🧙': ['spark'], '💥': ['bolt'],
     '🛒': ['cart'], '📅': ['cal'], '🏦': ['bank'], '❓': ['help'], '👁️': ['eye'], 'ℹ️': ['info']
   };
   // decorative emoji that Netflix would never show next to a row / button title: dropped when they follow a word
@@ -80,7 +107,9 @@
   var esc = function (s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
   var RE = new RegExp('(' + keys.map(esc).join('|') + ')\\uFE0F?', 'gu');
   var DROP_RE = new RegExp('[' + DROP + ']\\uFE0F?', 'gu');
-  var CHECK = /[🔥💥😂😱🎭👻🚀🔪🌺🦁🌴👶👆🎉✨🎁📌🙌👇👉😊🥳💫🌟✓✔✕✖✗☰↻🔔🔕🔍🔎💎🎬📺🔒🔐🔓🗑⚙👤👥🤝🕐⏱⏰🕒🏠🛡📧✉📞🏢💳⚖💰💸💵📊📈💾⭐★⚡🔇🔊🔉👍👎❤➕➖⬇🔗📋📝✏📘📖💬📢📣🔄↩🛒📅🏦❓👁ℹ✅❌⚠]/u;
+  var DROP_AFTER = new RegExp('([A-Za-z0-9\\u0900-\\u097F;)!?.])[ \\t]*[' + DROP + ']\\uFE0F?', 'gu');   // "Comedies 😂" → "Comedies"
+  var DROP_LEAD = /^[ \t]*[👆👇👉🎉✨🙌]\uFE0F?[ \t]*/u;                                                      // "👆 Copy your email" → "Copy your email"
+  var CHECK = /[🔥💥😂😱🎭👻🚀🔪🌺🦁🌴👶👆🎉✨🎁📌🙌👇👉😊🥳💫🌟✓✔✕✖✗☰↻🔔🔕🔍🔎💎🎬📺🔒🔐🔓🗑⚙👤👥🤝🕐⏱⏰🕒🏠🛡📧✉📞🏢💳⚖💰💸💵📊📈💾⭐★⚡🔇🔊🔉👍👎❤➕➖⬇🔗📋📝✏📘📖💬📢📣🔄↩🛒📅🏦❓👁ℹ✅❌⚠▶⏹⏳📲👁📥📤📭🧾🧪🔑⛔🚫💡↺🚪🖼💲🌐🌍👑☆📜📦🧒🟢🔵⚫🧙🎨]/u;
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, OPTION: 1, TITLE: 1, NOSCRIPT: 1, SVG: 1, INPUT: 1, SELECT: 1, CODE: 1, PRE: 1 };
 
   function svg(name, color) {
@@ -93,7 +122,8 @@
     var t = n.nodeValue; if (!t || !CHECK.test(t)) return;
     var p = n.parentNode; if (!p || skip(p)) return;
     // 1) decorative emoji after a word ("Trending Now 🔥") → removed
-    if (/[A-Za-z0-9ऀ-ॿ]/.test(t)) t = t.replace(DROP_RE, '').replace(/[ \t]+$/g, '').replace(/[ \t]{2,}/g, ' ');
+    if (/[A-Za-z0-9\u0900-\u097F]/.test(t)) { t = t.replace(DROP_AFTER, '$1').replace(DROP_LEAD, ''); }
+    DROP_RE.lastIndex = 0;
     // 2) real icons → inline SVG
     if (!RE.test(t)) { RE.lastIndex = 0; if (t !== n.nodeValue) n.nodeValue = t; return; }
     RE.lastIndex = 0;
