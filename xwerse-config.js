@@ -3251,3 +3251,6 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); XIns
 window.addEventListener('appinstalled', () => { XInstall._evt = null; XInstall._fire(); const b = document.getElementById('xvInstBar'); if (b) b.remove(); });
 window.addEventListener('load', () => { if (XInstall.isIOS()) setTimeout(() => XInstall._banner(), 8000); });
 window.XInstall = XInstall;
+
+/* Netflix-style icon set (replaces emoji everywhere) — see xwerse-icons.js */
+(function () { try { var s = document.createElement('script'); s.src = '/xwerse-icons.js?v=1'; s.defer = true; document.head.appendChild(s); } catch (e) {} })();
