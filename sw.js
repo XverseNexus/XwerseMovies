@@ -3,7 +3,7 @@
 //  Handles: offline support, app shell caching, background sync
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME    = 'xwerse-v98';
+const CACHE_NAME    = 'xwerse-v99';
 const SHELL_TIMEOUT = 3000; // ms before falling back to cache
 
 // App shell — these files are cached on install
@@ -106,7 +106,7 @@ self.addEventListener('fetch', event => {
   //    This file contains XvNotif and other shared code.
   //    Cache-first caused "XvNotif is not defined" when old SW served stale config.
   //    Network-first ensures deployed updates land immediately without hard-refresh.
-  if (url.pathname === '/xwerse-config.js') {
+  if (url.pathname === '/xwerse-config.js' || url.pathname === '/xwerse-icons.js') {
     event.respondWith(networkFirstWithTimeout(event.request, 2000));
     return;
   }
