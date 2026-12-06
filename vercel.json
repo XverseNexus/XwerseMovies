@@ -1,8 +1,14 @@
 {
   "functions": {
-    "api/partner-admin.js": { "maxDuration": 60 },
-    "api/partner.js": { "maxDuration": 30 },
-    "api/cashfree-request-webhook.js": { "maxDuration": 30 }
+    "api/partner-admin.js": {
+      "maxDuration": 60
+    },
+    "api/partner.js": {
+      "maxDuration": 30
+    },
+    "api/cashfree-request-webhook.js": {
+      "maxDuration": 30
+    }
   },
   "cleanUrls": false,
   "trailingSlash": false,
@@ -137,6 +143,38 @@
     },
     {
       "source": "/s/:type/:t",
+      "destination": "/api/share?type=:type&t=:t"
+    },
+    {
+      "source": "/watch/:type/:t/:ep",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Viber|Discord|Slack|LinkedIn|Skype|Pinterest|Embedly|Iframely|Mastodon|Signal|[Bb]ot|[Cc]rawl|[Ss]pider|[Pp]review).*"
+        }
+      ],
+      "destination": "/api/share?type=:type&t=:t&ep=:ep"
+    },
+    {
+      "source": "/Home",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Viber|Discord|Slack|LinkedIn|Skype|Pinterest|Embedly|Iframely|Mastodon|Signal|[Bb]ot|[Cc]rawl|[Ss]pider|[Pp]review).*"
+        },
+        {
+          "type": "query",
+          "key": "t",
+          "value": "(?<t>\\d{1,9})"
+        },
+        {
+          "type": "query",
+          "key": "type",
+          "value": "(?<type>movie|tv)"
+        }
+      ],
       "destination": "/api/share?type=:type&t=:t"
     },
     {
