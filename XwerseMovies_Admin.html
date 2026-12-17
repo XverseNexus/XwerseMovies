@@ -2787,6 +2787,9 @@ function reqCardHTML(r) {
         ${done ? '' : `<button onclick="rejectReq('${r.id}')" style="background:rgba(229,9,20,.12);border:1px solid rgba(229,9,20,.4);color:#ff6b6b;padding:9px 16px;border-radius:5px;font-weight:600;font-size:.8rem;cursor:pointer">❌ Reject &amp; refund</button>`}
         <button class="btn-add" onclick="grantAccess('${r.id}')">${done ? '💾 Update link' : '✅ Give Access'}</button>
       </div>`}
+      ${window._isFullAdmin ? `<div style="width:100%;display:flex;justify-content:flex-end;border-top:1px dashed rgba(255,255,255,.08);padding-top:10px">
+        <button onclick="deleteReq('${r.id}')" title="Permanently delete this order (for test orders)" style="background:transparent;border:1px solid rgba(255,255,255,.18);color:rgba(255,255,255,.6);padding:7px 14px;border-radius:5px;font-weight:600;font-size:.75rem;cursor:pointer">🗑️ Delete order</button>
+      </div>` : ''}
 
     </div>`;
 }
@@ -2843,6 +2846,19 @@ async function rejectReq(id) {
   const out = await callRequestApi({ id, action: 'reject' });
   if (!out) return;
   showToast('✅ Rejected — now refund it in Cashfree');
+  loadRequests();
+}
+
+async function deleteReq(id) {
+  const card = document.getElementById('reqCard-' + id);
+  const title = card?.querySelector('div[style*="font-weight:700"]')?.textContent || 'this order';
+  if (!confirm('Delete "' + title + '" permanently?\n\n• The buyer will LOSE access to it and it disappears from their My Requests.\n• If this was a REAL customer\'s order, do NOT delete it — use "Reject & refund" instead.\n\nThis cannot be undone.')) return;
+  const clear = confirm('Also remove the saved PAID LINK of this title?\n\nOK = yes — a future buyer will NOT be given a link automatically (you must paste the right link first).\nCancel = keep the saved link and only delete this order.');
+  const out = await callRequestApi({ id, action: 'delete', clear_embed: clear });
+  if (!out) return;
+  let msg = '✅ Order deleted' + (clear ? (out.cleared_embeds ? ' and its saved paid link removed' : ' (no saved paid link was found)') : '');
+  if (out.other_orders) msg += ' · ' + out.other_orders + ' other paid order(s) of this title still exist';
+  showToast(msg);
   loadRequests();
 }
 
