@@ -287,9 +287,9 @@ textarea.ftxt{resize:vertical;min-height:72px;line-height:1.5;cursor:text}
     if (typeof XvNotif !== 'undefined') XvNotif.init(user.id);
   } else {
     const a = document.getElementById('navAvatar');
-    if (a) a.outerHTML = '<a href="/" style="color:#fff;font-size:.82rem;font-weight:700;text-decoration:none;background:var(--red);padding:7px 14px;border-radius:5px">Sign in</a>';
+    if (a) a.outerHTML = '<a href="/" onclick="try{XShare.rememberNext()}catch(e){}" style="color:#fff;font-size:.82rem;font-weight:700;text-decoration:none;background:var(--red);padding:7px 14px;border-radius:5px">Sign in</a>';
     const m = document.getElementById('mnavProfileTab');
-    if (m) { m.href = '/'; m.removeAttribute('onclick'); const l = m.querySelector('.mnav-lbl'); if (l) l.textContent = 'Sign in'; }
+    if (m) { m.href = '/'; m.onclick = () => { try { XShare.rememberNext(); } catch (e) {} }; const l = m.querySelector('.mnav-lbl'); if (l) l.textContent = 'Sign in'; }
   }
 })();
 </script>
