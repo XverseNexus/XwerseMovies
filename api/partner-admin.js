@@ -298,7 +298,11 @@ module.exports = async function handler(req, res) {
     if (b.action === 'mail_blast') {
       if (adminOnly()) return;
       const r = await MS.blast(b.limit);
-      if (r.error) return res.status(r.items ? 200 : 500).json(r.items ? { sent: 0, failed: r.items.length, items: r.items, note: r.error } : { error: r.error });
+      if (r.error) {
+        if (r.items) return res.status(200).json({ sent: 0, failed: r.items.length, items: r.items, note: r.error });
+        if (r.blocked_until) return res.status(200).json({ sent: 0, items: [], note: r.error });     // Gmail limit pause: a message, not a crash
+        return res.status(500).json({ error: r.error });
+      }
       await logIt(null, 'mail_blast', { sent: r.sent });
       return res.status(200).json(r);
     }
