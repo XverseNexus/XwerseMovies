@@ -1249,6 +1249,7 @@ async function mailBlast() {
     if (!d) { mailLogLine('✖ Request failed — stopped', '#ff6b6b'); break; }
     const items = d.items || [];
     items.forEach(function (it) { if (it.ok) { ok++; mailLogLine('✅ ' + it.email + ' — mail sent', '#46d369'); } else { bad++; mailLogLine('❌ ' + it.email + ' — failed: ' + (it.error || ''), '#ff6b6b'); } });
+    if (d.note && items.length) mailLogLine('⚠️ ' + d.note, '#f5a623');
     if (!items.length) { mailLogLine('ℹ️ ' + (d.note || 'Nothing more to send'), '#f5c518'); break; }
     left -= items.length;
     if (!d.sent && d.failed) { mailLogLine('✖ Every mail in this batch failed — stopped', '#ff6b6b'); break; }
