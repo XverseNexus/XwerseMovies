@@ -120,6 +120,21 @@ async function claim(user, b) {
   return { ok: true, result: 'stamped' };
 }
 
+
+// The same title (same episode) already counted for this user or this network in the last 24 h → not counted again.
+// (Voe pays one view per viewer per video per day, so re-watching / resuming would only inflate our numbers.)
+async function repeatView(userId, ev, now) {
+  const since = new Date(now - 24 * 3600 * 1000).toISOString();
+  const same = `tmdb_id=eq.${ev.tmdb_id}&media_type=eq.${ev.media_type === 'tv' ? 'tv' : 'movie'}`
+    + (ev.media_type === 'tv' ? `&season=${ev.season ? 'eq.' + ev.season : 'is.null'}&episode=${ev.episode ? 'eq.' + ev.episode : 'is.null'}` : '')
+    + `&qualified=eq.true&qualified_at=gte.${since}&id=neq.${ev.id}&select=id&limit=1`;
+  const [u, i] = await Promise.all([
+    C.sb(`view_events?user_id=eq.${userId}&${same}`),
+    ev.ip_hash ? C.sb(`view_events?ip_hash=eq.${ev.ip_hash}&${same}`) : { data: [] },
+  ]);
+  return (Array.isArray(u.data) && u.data.length > 0) || (Array.isArray(i.data) && i.data.length > 0);
+}
+
 // ── view tracking ────────────────────────────────────────────────────────
 async function track(user, b, req) {
   if (b.phase === 'start') {
@@ -168,6 +183,8 @@ async function track(user, b, req) {
   if (seconds >= MIN_SECONDS) {
     if (!user.verified) reason = 'unverified';
     else if (ev.adblock) reason = 'adblock';
+    else if (await C.isStaff(user.id)) reason = 'staff';     // admins / moderators testing the site never count (Voe does not pay for them either)
+    else if (await repeatView(user.id, ev, now)) reason = 'repeat';
     else {
       const ip = C.clientIp(req), ipHash = ip ? C.hashIp(ip) : ev.ip_hash;
       const v = await C.vpnCheck(ip, ipHash);
