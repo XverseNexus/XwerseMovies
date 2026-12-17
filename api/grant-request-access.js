@@ -6,6 +6,10 @@
 //                       'completed' and notifies the user.
 //    action: "reject" → marks the request 'rejected' and notifies the
 //                       user that a refund is on its way.
+//    action: "delete" → ADMIN ONLY. Permanently removes the request (used for
+//                       test orders). The buyer loses access to it. With
+//                       clear_embed:true the title's saved paid link is
+//                       removed too, so a later buyer is not auto-granted it.
 //
 //  Runs server-side with the service-role key because inserting a
 //  notification FOR ANOTHER USER is (rightly) blocked by RLS from the
@@ -59,13 +63,41 @@ module.exports = async function handler(req, res) {
     // ── Input ──
     const { id, action, watch_url } = req.body || {};
     if (!id || !/^[0-9a-f-]{8,}$/i.test(String(id))) return res.status(400).json({ error: 'Invalid request id' });
-    if (action !== 'grant' && action !== 'reject') return res.status(400).json({ error: 'Invalid action' });
+    if (action !== 'grant' && action !== 'reject' && action !== 'delete') return res.status(400).json({ error: 'Invalid action' });
 
     const gRes = await fetch(`${SUPABASE_URL}/rest/v1/requests?id=eq.${encodeURIComponent(id)}&select=*`, { headers: H });
     const gRows = gRes.ok ? await gRes.json() : [];
     const row = Array.isArray(gRows) ? gRows[0] : null;
     if (!row) return res.status(404).json({ error: 'Request not found' });
-    if (row.payment_status !== 'paid') return res.status(400).json({ error: 'This request is not paid' });
+    if (action !== 'delete' && row.payment_status !== 'paid') return res.status(400).json({ error: 'This request is not paid' });
+
+    if (action === 'delete') {
+      if (!(me.is_admin === true || me.role === 'admin')) return res.status(403).json({ error: 'Only an admin can delete a request' });
+      let cleared = 0;
+      if (req.body.clear_embed === true && row.tmdb_id) {
+        // find the title's row in `movies`, then remove its saved paid link (movie_paid_embeds)
+        const mt = row.request_type === 'movie' ? 'movie' : 'tv';
+        const mv = await fetch(`${SUPABASE_URL}/rest/v1/movies?tmdb_id=eq.${encodeURIComponent(row.tmdb_id)}&type=eq.${mt}&select=id`, { headers: H });
+        const mrows = mv.ok ? await mv.json() : [];
+        for (const m of (Array.isArray(mrows) ? mrows : [])) {
+          const d = await fetch(`${SUPABASE_URL}/rest/v1/movie_paid_embeds?movie_id=eq.${m.id}`, { method: 'DELETE', headers: { ...H, Prefer: 'return=representation' } });
+          if (d.ok) { const r = await d.json().catch(() => []); cleared += Array.isArray(r) ? r.length : 0; }
+        }
+      }
+      const del = await fetch(`${SUPABASE_URL}/rest/v1/requests?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: H });
+      if (!del.ok) {
+        console.error('grant-request-access: delete failed', del.status, (await del.text()).slice(0, 200));
+        return res.status(500).json({ error: 'Could not delete the request' });
+      }
+      // other buyers of the same title (they keep their own access) — so the admin knows
+      let others = 0;
+      if (row.tmdb_id) {
+        const o = await fetch(`${SUPABASE_URL}/rest/v1/requests?tmdb_id=eq.${encodeURIComponent(row.tmdb_id)}&payment_status=eq.paid&select=id&limit=200`, { headers: H });
+        const orows = o.ok ? await o.json() : [];
+        others = Array.isArray(orows) ? orows.length : 0;
+      }
+      return res.status(200).json({ success: true, deleted: true, cleared_embeds: cleared, other_orders: others });
+    }
 
     let patch, notif;
     if (action === 'grant') {
