@@ -38,62 +38,106 @@ module.exports = async function handler(req, res) {
 
     // ── access toggles: everyone reads their own; only the Founder reads/edits all ──
     if (b.action === 'perms_me') return res.status(200).json({ role: A.role, post: A.post, perms: A.perms, presets: C.PRESETS, keys: C.PERM_KEYS });
-    if (b.action === 'perms_list') {
-      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
-      const r = await C.sb('partner_settings?key=like.staff:*&select=key,value');
-      const rows = (Array.isArray(r.data) ? r.data : []).map(x => ({ user_id: String(x.key).slice(6), post: x.value && x.value.post, perms: (x.value && x.value.perms) || {} }));
-      return res.status(200).json({ rows, presets: C.PRESETS, keys: C.PERM_KEYS, missing_table: !r.ok });
-    }
-    if (b.action === 'vip_list') {
-      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
-      const r = await C.sb('partner_settings?key=like.vip:*&select=key');
-      const ids = (Array.isArray(r.data) ? r.data : []).map(x => String(x.key).slice(4));
-      let people = [];
-      if (ids.length) { const p = await C.sb(`profiles?id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,name,email`); people = Array.isArray(p.data) ? p.data : []; }
-      return res.status(200).json({ rows: ids.map(id => ({ user_id: id, ...(people.find(x => x.id === id) || {}) })) });
-    }
-    if (b.action === 'vip_add') {
-      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
-      const email = String(b.email || '').trim().toLowerCase();
-      if (!/^\S+@\S+$/.test(email)) return res.status(400).json({ error: 'Enter a valid e-mail' });
-      const p = await C.sb(`profiles?email=ilike.${encodeURIComponent(email)}&select=id,name,role,is_admin&limit=1`);
-      const row = Array.isArray(p.data) ? p.data[0] : null;
-      if (!row) return res.status(404).json({ error: 'No XwerseMovies account with this e-mail. They must sign up first.' });
-      if (row.is_admin === true || row.role === 'admin' || row.role === 'moderator') return res.status(400).json({ error: 'This person is already staff.' });
-      const r = await C.sb('partner_settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key: 'vip:' + row.id, value: { on: true }, updated_at: new Date().toISOString() } });
-      if (!r.ok) return res.status(500).json({ error: 'Could not save' });
-      return res.status(200).json({ ok: true, name: row.name || email });
-    }
-    if (b.action === 'vip_remove') {
-      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
-      const uid = String(b.user_id || '');
-      if (!/^[0-9a-f-]{36}$/i.test(uid)) return res.status(400).json({ error: 'Bad user' });
-      await C.sb(`partner_settings?key=eq.${encodeURIComponent('vip:' + uid)}`, { method: 'DELETE' });
-      return res.status(200).json({ ok: true });
-    }
-    if (b.action === 'make_founder') {
-      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
-      const uid = String(b.user_id || '');
-      if (!/^[0-9a-f-]{36}$/i.test(uid)) return res.status(400).json({ error: 'Bad user' });
-      const r = await C.sb(`profiles?id=eq.${uid}`, { method: 'PATCH', prefer: 'return=minimal', body: { role: 'admin', is_admin: true } });
-      if (!r.ok) return res.status(500).json({ error: 'Could not make Founder (' + String((r.data && r.data.message) || r.status).slice(0, 120) + ')' });
-      await C.sb(`partner_settings?key=eq.${encodeURIComponent('staff:' + uid)}`, { method: 'DELETE' });
-      return res.status(200).json({ ok: true });
-    }
-    if (b.action === 'perms_set') {
-      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
-      const uid = String(b.user_id || '');
-      if (!/^[0-9a-f-]{36}$/i.test(uid)) return res.status(400).json({ error: 'Bad user' });
-      const post = C.PRESETS[b.post] ? b.post : 'moderator';
-      const perms = {}; C.PERM_KEYS.forEach(k => { perms[k] = !!(b.perms && b.perms[k] === true); });
-      const r = await C.sb('partner_settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key: 'staff:' + uid, value: { post, perms }, updated_at: new Date().toISOString() } });
-      if (!r.ok) {
-        const why = String((r.data && (r.data.message || r.data.hint || r.data.details)) || r.status || '').slice(0, 160);
-        console.error('perms_set failed', r.status, JSON.stringify(r.data).slice(0, 300));
-        return res.status(500).json({ error: 'Could not save (' + why + '). ' + (/schema cache|does not exist|relation/i.test(why) ? 'Try again in a few seconds.' : '') });
+    // ── Staff & Access page: Founder and anyone with the "staff" toggle (a CEO). A non-Founder can never touch a Founder or another CEO,
+    //    and can never hand out the Founder / CEO post. ──
+    const STAFF_ACTIONS = ['staff_list', 'staff_add', 'staff_remove', 'perms_set', 'make_founder', 'vip_list', 'vip_add', 'vip_remove'];
+    if (STAFF_ACTIONS.includes(b.action)) {
+      if (!isAdmin && !A.perms.staff) return res.status(403).json({ error: 'You do not have access to Staff & Access.' });
+      const UUID = /^[0-9a-f-]{36}$/i;
+      const isUuid = (v) => UUID.test(String(v || ''));
+      const founderOnly = () => { if (!isAdmin) { res.status(403).json({ error: 'Only the Founder can do this' }); return true; } return false; };
+      const protectedTarget = async (uid) => { if (isAdmin) return false; const t = await C.staffAccess(uid); return !!(t && (t.role === 'admin' || t.post === 'ceo')); };
+      const normalRole = async () => { const r = await C.sb('profiles?role=not.in.(admin,moderator)&select=role&limit=1'); return (Array.isArray(r.data) && r.data[0] && r.data[0].role) || 'user'; };
+      const savePerms = (uid, post, perms) => C.sb('partner_settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key: 'staff:' + uid, value: { post, perms }, updated_at: new Date().toISOString() } });
+
+      if (b.action === 'staff_list') {
+        const pr = await C.sb('profiles?or=(is_admin.eq.true,role.in.(admin,moderator))&select=id,name,email,role,is_admin,created_at&order=created_at.asc');
+        const sr = await C.sb('partner_settings?key=like.staff:*&select=key,value');
+        const saved = {}; (Array.isArray(sr.data) ? sr.data : []).forEach(x => { saved[String(x.key).slice(6)] = x.value || {}; });
+        const staff = (Array.isArray(pr.data) ? pr.data : []).map(u => {
+          const founder = u.is_admin === true || u.role === 'admin', sv = saved[u.id];
+          const post = founder ? 'founder' : (sv && C.PRESETS[sv.post] ? sv.post : 'moderator');
+          return { id: u.id, name: u.name, email: u.email, founder, post, perms: founder ? null : { ...C.PRESETS[post], ...(sv && sv.perms ? sv.perms : {}) } };
+        });
+        return res.status(200).json({ staff, presets: C.PRESETS, keys: C.PERM_KEYS, me: user.id });
       }
-      return res.status(200).json({ ok: true });
+      if (b.action === 'staff_add') {
+        const email = String(b.email || '').trim().toLowerCase();
+        if (!/^\S+@\S+$/.test(email)) return res.status(400).json({ error: 'Enter a valid e-mail' });
+        const post = b.post === 'founder' || C.PRESETS[b.post] ? b.post : 'moderator';
+        if ((post === 'founder' || post === 'ceo') && founderOnly()) return;
+        const p = await C.sb(`profiles?email=ilike.${encodeURIComponent(email)}&select=id,name,role,is_admin&limit=1`);
+        const row = Array.isArray(p.data) ? p.data[0] : null;
+        if (!row) return res.status(404).json({ error: 'No XwerseMovies account with this e-mail. They must sign up first.' });
+        if (row.is_admin === true || row.role === 'admin') return res.status(400).json({ error: 'This person is already a Founder.' });
+        if (await protectedTarget(row.id)) return res.status(403).json({ error: 'Only the Founder can change a CEO.' });
+        const body = post === 'founder' ? { role: 'admin', is_admin: true } : { role: 'moderator' };
+        const u = await C.sb(`profiles?id=eq.${row.id}`, { method: 'PATCH', prefer: 'return=minimal', body });
+        if (!u.ok) return res.status(500).json({ error: 'Could not add (' + String((u.data && u.data.message) || u.status).slice(0, 120) + ')' });
+        if (post === 'founder') await C.sb(`partner_settings?key=eq.${encodeURIComponent('staff:' + row.id)}`, { method: 'DELETE' });
+        else { const sv = await savePerms(row.id, post, C.PRESETS[post]); if (!sv.ok) return res.status(500).json({ error: 'Added, but the post could not be saved' }); }
+        await C.sb(`partner_settings?key=eq.${encodeURIComponent('vip:' + row.id)}`, { method: 'DELETE' });   // staff are not "friends"
+        return res.status(200).json({ ok: true, name: row.name || email });
+      }
+      if (b.action === 'staff_remove') {
+        if (!isUuid(b.user_id)) return res.status(400).json({ error: 'Bad user' });
+        if (b.user_id === user.id) return res.status(400).json({ error: 'You cannot remove yourself.' });
+        const t = await C.staffAccess(b.user_id);
+        if (t && t.role === 'admin') return res.status(400).json({ error: 'A Founder cannot be removed here.' });
+        if (await protectedTarget(b.user_id)) return res.status(403).json({ error: 'Only the Founder can change a CEO.' });
+        const u = await C.sb(`profiles?id=eq.${b.user_id}`, { method: 'PATCH', prefer: 'return=minimal', body: { role: await normalRole(), is_admin: false } });
+        if (!u.ok) return res.status(500).json({ error: 'Could not remove (' + String((u.data && u.data.message) || u.status).slice(0, 120) + ')' });
+        await C.sb(`partner_settings?key=eq.${encodeURIComponent('staff:' + b.user_id)}`, { method: 'DELETE' });
+        return res.status(200).json({ ok: true });
+      }
+      if (b.action === 'make_founder') {
+        if (founderOnly()) return;
+        if (!isUuid(b.user_id)) return res.status(400).json({ error: 'Bad user' });
+        const r = await C.sb(`profiles?id=eq.${b.user_id}`, { method: 'PATCH', prefer: 'return=minimal', body: { role: 'admin', is_admin: true } });
+        if (!r.ok) return res.status(500).json({ error: 'Could not make Founder (' + String((r.data && r.data.message) || r.status).slice(0, 120) + ')' });
+        await C.sb(`partner_settings?key=eq.${encodeURIComponent('staff:' + b.user_id)}`, { method: 'DELETE' });
+        return res.status(200).json({ ok: true });
+      }
+      if (b.action === 'perms_set') {
+        if (!isUuid(b.user_id)) return res.status(400).json({ error: 'Bad user' });
+        const post = C.PRESETS[b.post] ? b.post : 'moderator';
+        if (post === 'ceo' && founderOnly()) return;
+        if (await protectedTarget(b.user_id)) return res.status(403).json({ error: 'Only the Founder can change a CEO.' });
+        const perms = {}; C.PERM_KEYS.forEach(k => { perms[k] = !!(b.perms && b.perms[k] === true); });
+        if (!isAdmin) perms.staff = false;                      // only the Founder can hand out the Staff & Access page
+        const r = await savePerms(b.user_id, post, perms);
+        if (!r.ok) {
+          const why = String((r.data && (r.data.message || r.data.hint || r.data.details)) || r.status || '').slice(0, 160);
+          console.error('perms_set failed', r.status, JSON.stringify(r.data).slice(0, 300));
+          return res.status(500).json({ error: 'Could not save (' + why + '). Try again in a few seconds.' });
+        }
+        return res.status(200).json({ ok: true });
+      }
+      if (b.action === 'vip_list') {
+        const r = await C.sb('partner_settings?key=like.vip:*&select=key');
+        const ids = (Array.isArray(r.data) ? r.data : []).map(x => String(x.key).slice(4));
+        let people = [];
+        if (ids.length) { const p = await C.sb(`profiles?id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,name,email`); people = Array.isArray(p.data) ? p.data : []; }
+        return res.status(200).json({ rows: ids.map(id => ({ user_id: id, ...(people.find(x => x.id === id) || {}) })) });
+      }
+      if (b.action === 'vip_add') {
+        const email = String(b.email || '').trim().toLowerCase();
+        if (!/^\S+@\S+$/.test(email)) return res.status(400).json({ error: 'Enter a valid e-mail' });
+        const p = await C.sb(`profiles?email=ilike.${encodeURIComponent(email)}&select=id,name,role,is_admin&limit=1`);
+        const row = Array.isArray(p.data) ? p.data[0] : null;
+        if (!row) return res.status(404).json({ error: 'No XwerseMovies account with this e-mail. They must sign up first.' });
+        if (row.is_admin === true || row.role === 'admin' || row.role === 'moderator') return res.status(400).json({ error: 'This person is already staff.' });
+        const r = await C.sb('partner_settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key: 'vip:' + row.id, value: { on: true }, updated_at: new Date().toISOString() } });
+        if (!r.ok) return res.status(500).json({ error: 'Could not save' });
+        return res.status(200).json({ ok: true, name: row.name || email });
+      }
+      if (b.action === 'vip_remove') {
+        if (!isUuid(b.user_id)) return res.status(400).json({ error: 'Bad user' });
+        await C.sb(`partner_settings?key=eq.${encodeURIComponent('vip:' + b.user_id)}`, { method: 'DELETE' });
+        return res.status(200).json({ ok: true });
+      }
     }
+
     // strict money input: a number or numeric string, never null / '' / NaN
     const amt = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 1e7 ? Number(v) : null;
     const maskAddr = (a) => isAdmin || A.perms.payouts || !a ? a : '••••' + String(a).slice(-4);
