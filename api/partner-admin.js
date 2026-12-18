@@ -50,7 +50,11 @@ module.exports = async function handler(req, res) {
       const post = C.PRESETS[b.post] ? b.post : 'moderator';
       const perms = {}; C.PERM_KEYS.forEach(k => { perms[k] = !!(b.perms && b.perms[k] === true); });
       const r = await C.sb('staff_perms?on_conflict=user_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { user_id: uid, post, perms, updated_at: new Date().toISOString() } });
-      if (!r.ok) return res.status(500).json({ error: 'Could not save. Did you run sql/staff_perms.sql in Supabase?' });
+      if (!r.ok) {
+        const why = String((r.data && (r.data.message || r.data.hint || r.data.details)) || r.status || '').slice(0, 160);
+        console.error('perms_set failed', r.status, JSON.stringify(r.data).slice(0, 300));
+        return res.status(500).json({ error: 'Could not save (' + why + '). ' + (/schema cache|does not exist|relation/i.test(why) ? 'Run sql/staff_perms.sql in Supabase, wait 10 seconds, try again.' : '') });
+      }
       return res.status(200).json({ ok: true });
     }
     // strict money input: a number or numeric string, never null / '' / NaN
