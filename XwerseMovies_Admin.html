@@ -2628,7 +2628,8 @@ const POSTS = {
   founder:   { n: 'Founder', ico: '👑', note: 'Founder: full access to everything, including this Staff page. Cannot be limited.' },
   ceo:       { n: 'CEO', ico: '💼', note: 'Recommended for a CEO: everything on except "Delete an order". Staff management and server keys stay with the Founder.' },
   moderator: { n: 'Moderator', ico: '🛡️', note: 'Recommended for a Moderator: add new movies / series and their embed links. Nothing else.' },
-  agent:     { n: 'Access Agent', ico: '🎟️', note: 'Recommended for friends: only "Paid access". They open Manage Requests (direct /Admin link, no menu entry) and give access. Nothing else.' },
+  agent:     { n: 'Access Agent (old)', ico: '🎟️', note: 'Old post. Remove this person and add them again as a Friend if they only need free paid access.' },
+  friend:    { n: 'Friend', ico: '🎁', note: 'Friend: NO admin panel, no staff work. Only gets the "Paid access" switch in the profile menu, so every paid title plays free for them.' },
 };
 window._perms = null;
 window._perm = k => window._isFullAdmin || !!(window._perms && window._perms[k]);
@@ -2654,7 +2655,7 @@ function applyPerms() {
   const post = window._isFullAdmin ? 'Founder' : ((POSTS[window._post] || POSTS.moderator).n);
   const hdr = document.querySelector('.sblbl'); if (hdr && !document.getElementById('postChip')) { const c = document.createElement('div'); c.id = 'postChip'; c.style.cssText = 'margin:6px 16px 4px;font-size:.66rem;font-weight:700;color:#fff;background:rgba(229,9,20,.14);border:1px solid rgba(229,9,20,.35);padding:3px 10px;border-radius:20px;width:max-content'; c.textContent = (window._isFullAdmin ? '👑 ' : '') + post; document.getElementById('sbAside').insertBefore(c, document.getElementById('sbAside').firstChild); }
 }
-function fillPostSelect() { const sel = document.getElementById('modNewPost'); if (sel && !sel.options.length) sel.innerHTML = ['ceo', 'agent', 'moderator', 'founder'].map(k => `<option value="${k}" ${k === 'moderator' ? 'selected' : ''}>${POSTS[k].ico} ${POSTS[k].n}</option>`).join(''); }
+function fillPostSelect() { const sel = document.getElementById('modNewPost'); if (sel && !sel.options.length) sel.innerHTML = ['ceo', 'moderator', 'friend', 'founder'].map(k => `<option value="${k}" ${k === 'moderator' ? 'selected' : ''}>${POSTS[k].ico} ${POSTS[k].n}</option>`).join(''); }
 function initModeratorAccess() {
   fillPostSelect();
   if (window._isFullAdmin) {
@@ -2670,6 +2671,14 @@ async function inviteModerator() {
 
   if (!email || !/\S+@\S+/.test(email)) {
     msgEl.style.color = '#ff6b6b'; msgEl.textContent = '❌ Please enter a valid email'; return;
+  }
+
+  if (document.getElementById('modNewPost')?.value === 'friend') {
+    const f = await partnerApi({ action: 'vip_add', email });
+    msgEl.style.color = f?.ok ? 'var(--green)' : '#ff6b6b';
+    msgEl.textContent = f?.ok ? `✅ ${f.name} added as Friend — they now see the "Paid access" switch in their profile menu` : '❌ Could not add (see the message above)';
+    if (f?.ok) { document.getElementById('modEmail').value = ''; loadModerators(); }
+    return;
   }
 
   // Use RPC function — bypasses RLS (direct UPDATE fails due to profiles_update_own policy)
@@ -2732,7 +2741,7 @@ async function loadModerators() {
         <div style="width:36px;height:36px;border-radius:6px;background:#2196F3;display:flex;align-items:center;justify-content:center;font-weight:800">${nm[0].toUpperCase()}</div>
         <div style="flex:1;min-width:100px"><div style="font-size:.86rem;font-weight:700;color:#fff">${nm}</div><div style="font-size:.7rem;color:var(--muted)">${ptEsc(u.email || '')}</div></div>
         <select id="mpost_${u.id}" class="fi" style="width:auto;padding:6px 10px" onchange="modPostChange('${u.id}')">
-          ${['ceo', 'agent', 'moderator', 'founder'].map(k => `<option value="${k}" ${k === post ? 'selected' : ''}>${POSTS[k].ico} ${POSTS[k].n}</option>`).join('')}
+          ${['ceo', 'moderator', 'founder'].concat(post === 'agent' ? ['agent'] : []).map(k => `<option value="${k}" ${k === post ? 'selected' : ''}>${POSTS[k].ico} ${POSTS[k].n}</option>`).join('')}
         </select>
         <button onclick="removeModerator('${u.id}','${nm.replace(/['"&<>]/g, '')}')" style="background:rgba(229,9,20,.08);border:1px solid rgba(229,9,20,.2);color:#ff6b6b;padding:5px 12px;border-radius:5px;cursor:pointer;font-size:.74rem;font-family:'Barlow',sans-serif">Remove</button>
       </div>
@@ -2747,6 +2756,20 @@ async function loadModerators() {
       </div></div>`;
   }).join('');
   data.forEach(u => { if (!(u.is_admin || u.role === 'admin')) modCount(u.id); });
+  // 🎁 Friends: normal users who only get the "Paid access" switch
+  const fr = await partnerApi({ action: 'vip_list' });
+  const fl = fr?.rows || [];
+  el.innerHTML += `<div style="margin-top:18px;font-size:.74rem;font-weight:700;letter-spacing:1px;color:var(--muted);text-transform:uppercase">🎁 Friends — free paid access only (${fl.length})</div>` +
+    (fl.length ? fl.map(f => `<div style="display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-top:8px;flex-wrap:wrap">
+      <div style="width:36px;height:36px;border-radius:6px;background:#8e44ad;display:flex;align-items:center;justify-content:center;font-weight:800">${ptEsc((f.name || f.email || '?')[0].toUpperCase())}</div>
+      <div style="flex:1;min-width:100px"><div style="font-size:.86rem;font-weight:700;color:#fff">${ptEsc(f.name || 'Unknown')}</div><div style="font-size:.7rem;color:var(--muted)">${ptEsc(f.email || '')}</div></div>
+      <button onclick="removeFriend('${f.user_id}')" style="background:rgba(229,9,20,.08);border:1px solid rgba(229,9,20,.2);color:#ff6b6b;padding:5px 12px;border-radius:5px;cursor:pointer;font-size:.74rem;font-family:'Barlow',sans-serif">Remove</button></div>`).join('')
+      : `<div style="font-size:.78rem;color:var(--muted);padding:8px 0">No friends yet. Add one above with the post "Friend".</div>`);
+}
+async function removeFriend(uid) {
+  if (!confirm('Remove this friend\'s paid access?')) return;
+  const d = await partnerApi({ action: 'vip_remove', user_id: uid });
+  if (d?.ok) { showToast('✅ Removed'); loadModerators(); }
 }
 function modCount(uid) {
   const on = PERM_LABELS.filter(([k]) => document.getElementById('mp_' + uid + '_' + k)?.checked).length;
