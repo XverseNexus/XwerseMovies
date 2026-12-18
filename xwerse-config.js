@@ -952,6 +952,14 @@ async function initNavAvatar(avatarElId = 'navAvatar') {
       if (isAdmin) {
         const b = menu.querySelector('#xvm-admin-btn'); if (b) b.style.display='flex';
         const t = menu.querySelector('#xvm-staff-btn'); if (t) t.style.display='flex';
+        // an "Access Agent" works from a direct link — no Admin Panel entry in their menu
+        if (!(p?.is_admin || p?.role === 'admin')) {
+          getSB().auth.getSession().then(({ data: s }) => {
+            const tk = s && s.session && s.session.access_token; if (!tk) return;
+            return fetch('/api/partner-admin', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tk }, body: JSON.stringify({ action: 'perms_me' }) })
+              .then(r => r.json()).then(d => { if (d && d.post === 'agent' && b) b.style.display = 'none'; });
+          }).catch(() => {});
+        }
       }
     });
 
