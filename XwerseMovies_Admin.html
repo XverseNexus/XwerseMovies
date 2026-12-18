@@ -2701,7 +2701,7 @@ async function loadModerators() {
   const saved = {}; (pd?.rows || []).forEach(r => { saved[r.user_id] = r; });
   const presets = pd?.presets || window._presets || {};
   window._presets = presets;
-  const warn = pd?.missing_table ? `<div style="background:rgba(245,197,24,.1);border:1px solid rgba(245,197,24,.3);color:#f5c518;border-radius:6px;padding:9px 12px;font-size:.76rem;margin-bottom:10px">Run <b>sql/staff_perms.sql</b> in Supabase once, otherwise toggles cannot be saved (everyone stays on the Moderator default).</div>` : '';
+  const warn = pd?.missing_table ? `<div style="background:rgba(245,197,24,.1);border:1px solid rgba(245,197,24,.3);color:#f5c518;border-radius:6px;padding:9px 12px;font-size:.76rem;margin-bottom:10px">Could not load the saved access settings. Reload; if it keeps happening tell the developer.</div>` : '';
   const sw = (id, on, label, hint) => `<label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:7px 0;border-top:1px solid rgba(255,255,255,.05)">
       <input type="checkbox" id="${id}" ${on ? 'checked' : ''} style="margin-top:3px;accent-color:#E50914;width:16px;height:16px;flex-shrink:0">
       <span><span style="font-size:.8rem;font-weight:600;color:#fff">${label}</span><br><span style="font-size:.7rem;color:var(--muted)">${hint}</span></span></label>`;
