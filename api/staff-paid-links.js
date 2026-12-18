@@ -33,10 +33,15 @@ module.exports = async function handler(req, res) {
     const pRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(caller.id)}&select=is_admin,role`, { headers: H });
     const pRows = pRes.ok ? await pRes.json() : [];
     const me = Array.isArray(pRows) ? pRows[0] : null;
-    if (!(me && (me.is_admin === true || me.role === 'admin' || me.role === 'moderator'))) {
-      return res.status(403).json({ error: 'Staff only' });
+    // allowed: staff with the "Paid access" toggle, or a "Friend" the Founder added
+    {
+      const CM = require('../lib/partner-common');
+      const isStaffRole = !!(me && (me.is_admin === true || me.role === 'admin' || me.role === 'moderator'));
+      let ok = false;
+      if (isStaffRole) { const A = await CM.staffAccess(caller.id); ok = !!(A && A.perms.requests); }
+      if (!ok) ok = await CM.isVip(caller.id);
+      if (!ok) return res.status(403).json({ error: 'Not allowed' });
     }
-    { const A = await require('../lib/partner-common').staffAccess(caller.id); if (!A || !A.perms.requests) return res.status(403).json({ error: 'You do not have access to orders. Ask the Founder to turn it on.' }); }
 
     const [eRes, rRes] = await Promise.all([
       fetch(`${SUPABASE_URL}/rest/v1/movie_paid_embeds?select=tmdb_id,media_type,paid_url&limit=3000`, { headers: H }),
