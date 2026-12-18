@@ -305,20 +305,20 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
     <div class="sblbl">Dashboard</div>
     <button class="sbtn on" onclick="nav('dashboard',this)"><span class="sbico">📊</span> Dashboard</button>
     <div class="sblbl">Content</div>
-    <button class="sbtn" onclick="nav('add',this)"><span class="sbico">➕</span> Add Movie / Show</button>
-    <button class="sbtn" onclick="nav('movies',this)"><span class="sbico">🎬</span> All Movies <span class="sbcnt" id="sbMCnt">0</span></button>
-    <button class="sbtn" onclick="nav('tv',this)"><span class="sbico">📺</span> TV Shows <span class="sbcnt" id="sbTCnt">0</span></button>
-    <button class="sbtn" onclick="nav('featured',this)"><span class="sbico">⭐</span> Featured / Hero</button>
+    <button class="sbtn" data-perm="content" onclick="nav('add',this)"><span class="sbico">➕</span> Add Movie / Show</button>
+    <button class="sbtn" data-perm="content" onclick="nav('movies',this)"><span class="sbico">🎬</span> All Movies <span class="sbcnt" id="sbMCnt">0</span></button>
+    <button class="sbtn" data-perm="content" onclick="nav('tv',this)"><span class="sbico">📺</span> TV Shows <span class="sbcnt" id="sbTCnt">0</span></button>
+    <button class="sbtn" data-perm="content" onclick="nav('featured',this)"><span class="sbico">⭐</span> Featured / Hero</button>
     <div class="sblbl">Tools</div>
-    <button class="sbtn" onclick="nav('unavailable',this)"><span class="sbico">🔍</span> Check Unavailable <span class="sbcnt" id="sbUnavCnt" style="display:none">0</span></button>
-    <button class="sbtn" onclick="nav('bulk',this)"><span class="sbico">📥</span> Bulk Import</button>
-    <button class="sbtn" onclick="nav('export',this)"><span class="sbico">💾</span> Export Data</button>
+    <button class="sbtn" data-perm="content" onclick="nav('unavailable',this)"><span class="sbico">🔍</span> Check Unavailable <span class="sbcnt" id="sbUnavCnt" style="display:none">0</span></button>
+    <button class="sbtn" data-perm="content" onclick="nav('bulk',this)"><span class="sbico">📥</span> Bulk Import</button>
+    <button class="sbtn" data-perm="export" onclick="nav('export',this)"><span class="sbico">💾</span> Export Data</button>
     <button class="sbtn" id="sbModBtn" onclick="nav('moderators',this)" style="display:none"><span class="sbico">🛡️</span> Moderators</button>
     <div class="sblbl">Partner program</div>
-    <button class="sbtn" onclick="nav('partner',this)"><span class="sbico">🤝</span> Partner (beta)</button>
-    <button class="sbtn" onclick="nav('settle',this)"><span class="sbico">🧾</span> Settlement &amp; Payouts</button>
+    <button class="sbtn" data-perm="partner" onclick="nav('partner',this)"><span class="sbico">🤝</span> Partner (beta)</button>
+    <button class="sbtn" data-perm="partner" onclick="nav('settle',this)"><span class="sbico">🧾</span> Settlement &amp; Payouts</button>
     <div class="sblbl">Requests</div>
-    <button class="sbtn" onclick="nav('requests',this)"><span class="sbico">📋</span> Manage Requests <span class="sbcnt" id="sbReqCnt">0</span></button>
+    <button class="sbtn" data-perm="requests" onclick="nav('requests',this)"><span class="sbico">📋</span> Manage Requests <span class="sbcnt" id="sbReqCnt">0</span></button>
   </aside>
 
   <main class="main">
@@ -562,23 +562,23 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
     <!-- MODERATORS — full admin only -->
     <div class="panel" id="panel-moderators">
       <div class="ptit">Moderators</div>
-      <div class="psub">Manage admin panel access — invite and remove moderators</div>
+      <div class="psub">Founder only — invite staff, give them a post (CEO / Moderator / Access Agent) and switch each access on or off</div>
 
       <div class="fc" style="margin-bottom:16px">
-        <div class="fc-title"><div class="fc-ico">➕</div> Invite Moderator</div>
+        <div class="fc-title"><div class="fc-ico">➕</div> Invite staff</div>
         <div style="font-size:.83rem;color:rgba(255,255,255,.55);margin-bottom:14px;line-height:1.6">
-          Grant moderator access by email. They must already have an XwerseMovies account.
+          Add a person by e-mail (they must already have an XwerseMovies account). Then pick their post below and turn on exactly what they may use.
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <input type="email" id="modEmail" class="fi" placeholder="Enter email address..."
             style="flex:2;min-width:200px" onkeydown="if(event.key==='Enter')inviteModerator()">
-          <button class="btn-add" onclick="inviteModerator()" style="flex-shrink:0">🛡️ Invite as Moderator</button>
+          <button class="btn-add" onclick="inviteModerator()" style="flex-shrink:0">Add staff</button>
         </div>
         <div id="modMsg" style="font-size:.78rem;margin-top:8px;display:none"></div>
       </div>
 
       <div class="fc">
-        <div class="fc-title"><div class="fc-ico">👥</div> Current Moderators</div>
+        <div class="fc-title"><div class="fc-ico">👥</div> Team &amp; access</div>
         <div id="modList" style="margin-top:8px">
           <div style="font-size:.8rem;color:var(--muted)">Loading...</div>
         </div>
@@ -917,6 +917,7 @@ window.addEventListener('load', async () => {
 
   // Store current user role for UI decisions
   window._isFullAdmin = profile?.is_admin === true || profile?.role === 'admin';
+  await loadMyPerms();
 
   buildGenreTags();
   document.getElementById('addEmbedBox').innerHTML = slBoxHTML({ freeId: 'manualEmbed', paidId: 'paidEmbed' });
@@ -994,7 +995,7 @@ async function stInit() {
   await Promise.all([stLoadWeeks(), stLoadPayouts(), stLoadPartners(), stRules(), stLog()]);
   stFillWeekSelect(); stWeekChange(); stHero();
 }
-async function stLoadWeeks() { const d = await partnerApi({ action: 'settle_list' }); if (d) { ST.role = d.role; ST.weeks = d.settlements; } stWeeks(); }
+async function stLoadWeeks() { const d = await partnerApi({ action: 'settle_list' }); if (d) { ST.role = (d.role === 'admin' || window._perm('settle')) ? 'admin' : d.role; ST.weeks = d.settlements; } stWeeks(); }
 async function stRefresh() { await stLoadWeeks(); const cur = document.getElementById('stWeek').value; stFillWeekSelect(cur); stHero(); stLog(); }
 
 // ---- the guided hero (what to do next) ------------------------------------
@@ -1216,7 +1217,7 @@ async function ptInit() {
 }
 async function ptBecome() { const d = await partnerApi({ action: 'become_test_partner' }); if (d) { showToast('✅ Code: ' + d.code); ptInit(); } }
 async function mailLoad() {
-  const box = document.getElementById('mailCard'); if (!box || !window._isFullAdmin) return;
+  const box = document.getElementById('mailCard'); if (!box || !window._perm('mail')) return;
   box.style.display = 'block';
   const d = await partnerApi({ action: 'mail_status' }); const el = document.getElementById('mailStatus');
   if (!d) { el.textContent = 'Could not load. Did you run sql/mail_stage1.sql in Supabase?'; return; }
@@ -2605,6 +2606,52 @@ async function fixEmbedUrl(movieId) {
 // ─────────────────────────────────────────
 //  MODERATOR MANAGEMENT
 // ─────────────────────────────────────────
+// ─────────────────────────────────────────
+//  STAFF ACCESS TOGGLES  (Founder / CEO / Moderator / Access Agent)
+// ─────────────────────────────────────────
+const PERM_LABELS = [
+  ['content',      'Movies & shows', 'Add, edit, delete, Featured / Hero, bulk import, check unavailable'],
+  ['export',       'Export data', 'Download the movie list'],
+  ['requests',     'Paid access (Manage Requests)', 'See paid orders and give access with the watch link'],
+  ['refund',       'Reject & refund', 'Reject an order and refund the buyer'],
+  ['delete_order', 'Delete an order', 'Permanently remove an order (test orders)'],
+  ['partner',      'See Partner program & Settlement', 'View only: numbers, partners, payouts'],
+  ['settle',       'Approve weekly settlement', 'Approve a week, enter the VOE numbers'],
+  ['payouts',      'Handle payouts', 'Mark paid / reject, see full payout address, partner on / off'],
+  ['settings',     'Partner settings', 'Share %, minimum payout, hold days, eligible titles'],
+  ['notify',       'Send new-movie notifications', 'Notify users when a title is added'],
+  ['mail',         'E-mails card', 'Partner invites, test mails, send history'],
+  ['alerts',       'Order alerts', 'Get the e-mail + push alert for every paid order'],
+];
+const POSTS = {
+  ceo:       { n: 'CEO', ico: '💼', note: 'Recommended for a CEO: everything on except "Delete an order". Staff management and server keys stay with the Founder.' },
+  moderator: { n: 'Moderator', ico: '🛡️', note: 'Recommended for a Moderator: manage content and orders, see the Partner numbers. No money approvals, no e-mail blasts.' },
+  agent:     { n: 'Access Agent', ico: '🎟️', note: 'Recommended for friends: only "Paid access". They see Manage Requests and can give access. Nothing else.' },
+};
+window._perms = null;
+window._perm = k => window._isFullAdmin || !!(window._perms && window._perms[k]);
+async function loadMyPerms() {
+  try {
+    const { data: sess } = await getSB().auth.getSession();
+    const token = sess?.session?.access_token;
+    const r = await fetch('/api/partner-admin', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ action: 'perms_me' }) });
+    const d = await r.json();
+    if (r.ok && d.perms) { window._perms = d.perms; window._post = d.post; window._presets = d.presets; }
+  } catch (e) {}
+  if (!window._perms && !window._isFullAdmin) window._perms = { content: 1, export: 1, requests: 1, refund: 1, partner: 1, notify: 1, alerts: 1 };   // API unreachable → old Moderator rights
+  applyPerms();
+}
+function applyPerms() {
+  document.querySelectorAll('#sbAside [data-perm]').forEach(b => { b.style.display = window._perm(b.dataset.perm) ? '' : 'none'; });
+  // hide a section label when every button under it is hidden
+  document.querySelectorAll('#sbAside .sblbl').forEach(l => {
+    let n = l.nextElementSibling, any = false;
+    while (n && !n.classList.contains('sblbl')) { if (n.style.display !== 'none') any = true; n = n.nextElementSibling; }
+    l.style.display = any ? '' : 'none';
+  });
+  const post = window._isFullAdmin ? 'Founder' : ((POSTS[window._post] || POSTS.moderator).n);
+  const hdr = document.querySelector('.sblbl'); if (hdr && !document.getElementById('postChip')) { const c = document.createElement('div'); c.id = 'postChip'; c.style.cssText = 'margin:6px 16px 4px;font-size:.66rem;font-weight:700;color:#fff;background:rgba(229,9,20,.14);border:1px solid rgba(229,9,20,.35);padding:3px 10px;border-radius:20px;width:max-content'; c.textContent = (window._isFullAdmin ? '👑 ' : '') + post; document.getElementById('sbAside').insertBefore(c, document.getElementById('sbAside').firstChild); }
+}
 function initModeratorAccess() {
   if (window._isFullAdmin) {
     const btn = document.getElementById('sbModBtn');
@@ -2649,34 +2696,49 @@ async function loadModerators() {
     .select('id,name,email,role,is_admin,created_at')
     .or('role.eq.moderator,is_admin.eq.true')
     .order('created_at');
-  if (!data?.length) {
-    el.innerHTML = `<div style="font-size:.8rem;color:var(--muted);padding:12px 0">No moderators yet.</div>`;
-    return;
-  }
-  el.innerHTML = data.map(u => `
-    <div style="display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);
-      border-radius:8px;padding:10px 14px;margin-bottom:8px;flex-wrap:wrap">
-      <div style="width:36px;height:36px;border-radius:6px;background:${u.is_admin?'#E50914':'#2196F3'};
-        display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.9rem;flex-shrink:0">
-        ${(u.name||u.email||'?')[0].toUpperCase()}
+  if (!data?.length) { el.innerHTML = `<div style="font-size:.8rem;color:var(--muted);padding:12px 0">No staff yet.</div>`; return; }
+  const pd = await partnerApi({ action: 'perms_list' });
+  const saved = {}; (pd?.rows || []).forEach(r => { saved[r.user_id] = r; });
+  const presets = pd?.presets || window._presets || {};
+  window._presets = presets;
+  const warn = pd?.missing_table ? `<div style="background:rgba(245,197,24,.1);border:1px solid rgba(245,197,24,.3);color:#f5c518;border-radius:6px;padding:9px 12px;font-size:.76rem;margin-bottom:10px">Run <b>sql/staff_perms.sql</b> in Supabase once, otherwise toggles cannot be saved (everyone stays on the Moderator default).</div>` : '';
+  const sw = (id, on, label, hint) => `<label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:7px 0;border-top:1px solid rgba(255,255,255,.05)">
+      <input type="checkbox" id="${id}" ${on ? 'checked' : ''} style="margin-top:3px;accent-color:#E50914;width:16px;height:16px;flex-shrink:0">
+      <span><span style="font-size:.8rem;font-weight:600;color:#fff">${label}</span><br><span style="font-size:.7rem;color:var(--muted)">${hint}</span></span></label>`;
+  el.innerHTML = warn + data.map(u => {
+    const nm = ptEsc(u.name || u.email || 'Unknown');
+    if (u.is_admin || u.role === 'admin') return `<div style="display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:8px;flex-wrap:wrap">
+      <div style="width:36px;height:36px;border-radius:6px;background:#E50914;display:flex;align-items:center;justify-content:center;font-weight:800">${nm[0].toUpperCase()}</div>
+      <div style="flex:1;min-width:100px"><div style="font-size:.86rem;font-weight:700;color:#fff">${nm}</div><div style="font-size:.7rem;color:var(--muted)">${ptEsc(u.email || '')}</div></div>
+      <span style="background:rgba(229,9,20,.12);border:1px solid rgba(229,9,20,.3);color:#E50914;font-size:.65rem;font-weight:700;padding:2px 9px;border-radius:20px">👑 FOUNDER · full access</span></div>`;
+    const sv = saved[u.id], post = POSTS[sv?.post] ? sv.post : 'moderator';
+    const perms = sv ? sv.perms : (presets.moderator || {});
+    return `<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:10px" data-uid="${u.id}">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <div style="width:36px;height:36px;border-radius:6px;background:#2196F3;display:flex;align-items:center;justify-content:center;font-weight:800">${nm[0].toUpperCase()}</div>
+        <div style="flex:1;min-width:100px"><div style="font-size:.86rem;font-weight:700;color:#fff">${nm}</div><div style="font-size:.7rem;color:var(--muted)">${ptEsc(u.email || '')}</div></div>
+        <select id="mpost_${u.id}" class="fi" style="width:auto;padding:6px 10px" onchange="modPostChange('${u.id}')">
+          ${Object.keys(POSTS).map(k => `<option value="${k}" ${k === post ? 'selected' : ''}>${POSTS[k].ico} ${POSTS[k].n}</option>`).join('')}
+        </select>
+        <button onclick="removeModerator('${u.id}','${nm.replace(/['"&<>]/g, '')}')" style="background:rgba(229,9,20,.08);border:1px solid rgba(229,9,20,.2);color:#ff6b6b;padding:5px 12px;border-radius:5px;cursor:pointer;font-size:.74rem;font-family:'Barlow',sans-serif">Remove</button>
       </div>
-      <div style="flex:1;min-width:100px">
-        <div style="font-size:.86rem;font-weight:700;color:#fff">${u.name||'Unknown'}</div>
-        <div style="font-size:.7rem;color:var(--muted)">${u.email||''}</div>
-      </div>
-      <span style="background:${u.is_admin?'rgba(229,9,20,.12)':'rgba(33,150,243,.1)'};
-        border:1px solid ${u.is_admin?'rgba(229,9,20,.3)':'rgba(33,150,243,.25)'};
-        color:${u.is_admin?'#E50914':'#64b5f6'};font-size:.65rem;font-weight:700;
-        padding:2px 9px;border-radius:20px">
-        ${u.is_admin ? '👑 ADMIN' : '🛡️ MODERATOR'}
-      </span>
-      ${!u.is_admin ? `
-        <button onclick="removeModerator('${u.id}','${(u.name||u.email).replace(/'/g,'')}')"
-          style="background:rgba(229,9,20,.08);border:1px solid rgba(229,9,20,.2);color:#ff6b6b;
-          padding:5px 12px;border-radius:5px;cursor:pointer;font-size:.74rem;font-family:'Barlow',sans-serif">
-          Remove
-        </button>` : ''}
-    </div>`).join('');
+      <div id="mnote_${u.id}" style="font-size:.72rem;color:#f5c518;margin:10px 0 4px">${POSTS[post].note}</div>
+      <div>${PERM_LABELS.map(([k, l, h]) => sw('mp_' + u.id + '_' + k, perms[k] === true, l, h)).join('')}</div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button class="btn-add" onclick="modSave('${u.id}')" style="padding:7px 18px">💾 Save access</button>
+        <button class="btn-sec" onclick="modPostChange('${u.id}')" style="padding:7px 14px" title="Reset the toggles to what is recommended for this post">↺ Use recommended</button>
+      </div></div>`;
+  }).join('');
+}
+function modPostChange(uid) {
+  const post = document.getElementById('mpost_' + uid).value, pr = (window._presets || {})[post] || {};
+  PERM_LABELS.forEach(([k]) => { const c = document.getElementById('mp_' + uid + '_' + k); if (c) c.checked = pr[k] === true; });
+  const n = document.getElementById('mnote_' + uid); if (n) n.textContent = POSTS[post].note;
+}
+async function modSave(uid) {
+  const perms = {}; PERM_LABELS.forEach(([k]) => { perms[k] = !!document.getElementById('mp_' + uid + '_' + k)?.checked; });
+  const d = await partnerApi({ action: 'perms_set', user_id: uid, post: document.getElementById('mpost_' + uid).value, perms });
+  if (d?.ok) showToast('✅ Access saved. It applies the next time they open or refresh the panel.');
 }
 
 async function removeModerator(uid, name) {
@@ -2789,10 +2851,10 @@ function reqCardHTML(r) {
         <div id="reqEps-${r.id}" style="color:var(--muted);font-size:.76rem;padding:8px 0">Loading episodes…</div>
       </div>`}
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;width:100%">
-        ${done ? '' : `<button onclick="rejectReq('${r.id}')" style="background:rgba(229,9,20,.12);border:1px solid rgba(229,9,20,.4);color:#ff6b6b;padding:9px 16px;border-radius:5px;font-weight:600;font-size:.8rem;cursor:pointer">❌ Reject &amp; refund</button>`}
+        ${(done || !window._perm('refund')) ? '' : `<button onclick="rejectReq('${r.id}')" style="background:rgba(229,9,20,.12);border:1px solid rgba(229,9,20,.4);color:#ff6b6b;padding:9px 16px;border-radius:5px;font-weight:600;font-size:.8rem;cursor:pointer">❌ Reject &amp; refund</button>`}
         <button class="btn-add" onclick="grantAccess('${r.id}')">${done ? '💾 Update link' : '✅ Give Access'}</button>
       </div>`}
-      ${window._isFullAdmin ? `<div style="width:100%;display:flex;justify-content:flex-end;border-top:1px dashed rgba(255,255,255,.08);padding-top:10px">
+      ${window._perm('delete_order') ? `<div style="width:100%;display:flex;justify-content:flex-end;border-top:1px dashed rgba(255,255,255,.08);padding-top:10px">
         <button onclick="deleteReq('${r.id}')" title="Permanently delete this order (for test orders)" style="background:transparent;border:1px solid rgba(255,255,255,.18);color:rgba(255,255,255,.6);padding:7px 14px;border-radius:5px;font-weight:600;font-size:.75rem;cursor:pointer">🗑️ Delete order</button>
       </div>` : ''}
 
