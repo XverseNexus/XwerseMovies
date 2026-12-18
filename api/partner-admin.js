@@ -44,6 +44,15 @@ module.exports = async function handler(req, res) {
       const rows = (Array.isArray(r.data) ? r.data : []).map(x => ({ user_id: String(x.key).slice(6), post: x.value && x.value.post, perms: (x.value && x.value.perms) || {} }));
       return res.status(200).json({ rows, presets: C.PRESETS, keys: C.PERM_KEYS, missing_table: !r.ok });
     }
+    if (b.action === 'make_founder') {
+      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
+      const uid = String(b.user_id || '');
+      if (!/^[0-9a-f-]{36}$/i.test(uid)) return res.status(400).json({ error: 'Bad user' });
+      const r = await C.sb(`profiles?id=eq.${uid}`, { method: 'PATCH', prefer: 'return=minimal', body: { role: 'admin', is_admin: true } });
+      if (!r.ok) return res.status(500).json({ error: 'Could not make Founder (' + String((r.data && r.data.message) || r.status).slice(0, 120) + ')' });
+      await C.sb(`partner_settings?key=eq.${encodeURIComponent('staff:' + uid)}`, { method: 'DELETE' });
+      return res.status(200).json({ ok: true });
+    }
     if (b.action === 'perms_set') {
       if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
       const uid = String(b.user_id || '');
