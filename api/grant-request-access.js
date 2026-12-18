@@ -59,6 +59,8 @@ module.exports = async function handler(req, res) {
     if (!(me && (me.is_admin === true || me.role === 'admin' || me.role === 'moderator'))) {
       return res.status(403).json({ error: 'Admins only' });
     }
+    const A = await require('../lib/partner-common').staffAccess(caller.id);
+    if (!A || !A.perms.requests) return res.status(403).json({ error: 'You do not have access to orders. Ask the Founder to turn it on.' });
 
     // ── Input ──
     const { id, action, watch_url } = req.body || {};
@@ -72,7 +74,7 @@ module.exports = async function handler(req, res) {
     if (action !== 'delete' && row.payment_status !== 'paid') return res.status(400).json({ error: 'This request is not paid' });
 
     if (action === 'delete') {
-      if (!(me.is_admin === true || me.role === 'admin')) return res.status(403).json({ error: 'Only an admin can delete a request' });
+      if (!A.perms.delete_order) return res.status(403).json({ error: 'You cannot delete orders. Ask the Founder to turn it on.' });
       let cleared = 0;
       if (req.body.clear_embed === true && row.tmdb_id) {
         // find the title's row in `movies`, then remove its saved paid link (movie_paid_embeds)
@@ -113,6 +115,7 @@ module.exports = async function handler(req, res) {
         };
       }
     } else {
+      if (!A.perms.refund) return res.status(403).json({ error: 'You cannot reject / refund orders. Ask the Founder to turn it on.' });
       patch = { status: 'rejected' };
       notif = {
         title: 'Request could not be fulfilled',
