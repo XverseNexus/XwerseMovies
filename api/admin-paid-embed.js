@@ -34,6 +34,7 @@ module.exports = async function handler(req, res) {
     if (!(me && (me.is_admin === true || me.role === 'admin' || me.role === 'moderator'))) {
       return res.status(403).json({ error: 'Admins only' });
     }
+    { const A = await require('../lib/partner-common').staffAccess(caller.id); if (!A || !(A.perms.requests || A.perms.content)) return res.status(403).json({ error: 'You do not have access to orders. Ask the Founder to turn it on.' }); }
 
     const { action, movie_id, tmdb_id, paid_url, media_type } = req.body || {};
     const isTV = media_type === 'tv';
