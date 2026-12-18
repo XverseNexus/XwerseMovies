@@ -562,7 +562,7 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
     <!-- MODERATORS — full admin only -->
     <div class="panel" id="panel-moderators">
       <div class="ptit">Staff &amp; Access</div>
-      <div class="psub">Founder only — add people, pick their post (Founder / CEO / Access Agent / Moderator) and fine-tune what each may use</div>
+      <div class="psub">Add people, pick their post and fine-tune what each may use</div>
 
       <div class="fc" style="margin-bottom:16px">
         <div class="fc-title"><div class="fc-ico">➕</div> Invite staff</div>
@@ -2623,10 +2623,11 @@ const PERM_LABELS = [
   ['notify',       'Send new-movie notifications', 'Notify users when a title is added'],
   ['mail',         'E-mails card', 'Partner invites, test mails, send history'],
   ['alerts',       'Order alerts', 'Get the e-mail + push alert for every paid order'],
+  ['staff',        'Staff & Access page', 'Add / remove staff and set their access (never Founders or other CEOs)'],
 ];
 const POSTS = {
   founder:   { n: 'Founder', ico: '👑', note: 'Founder: full access to everything, including this Staff page. Cannot be limited.' },
-  ceo:       { n: 'CEO', ico: '💼', note: 'Recommended for a CEO: everything on except "Delete an order". Staff management and server keys stay with the Founder.' },
+  ceo:       { n: 'CEO', ico: '💼', note: 'Recommended for a CEO: everything on except "Delete an order". Can manage Moderators and Friends; cannot touch Founders or other CEOs.' },
   moderator: { n: 'Moderator', ico: '🛡️', note: 'Recommended for a Moderator: add new movies / series and their embed links. Nothing else.' },
   agent:     { n: 'Access Agent (old)', ico: '🎟️', note: 'Old post. Remove this person and add them again as a Friend if they only need free paid access.' },
   friend:    { n: 'Friend', ico: '🎁', note: 'Friend: NO admin panel, no staff work. Only gets the "Paid access" switch in the profile menu, so every paid title plays free for them.' },
@@ -2655,107 +2656,64 @@ function applyPerms() {
   const post = window._isFullAdmin ? 'Founder' : ((POSTS[window._post] || POSTS.moderator).n);
   const hdr = document.querySelector('.sblbl'); if (hdr && !document.getElementById('postChip')) { const c = document.createElement('div'); c.id = 'postChip'; c.style.cssText = 'margin:6px 16px 4px;font-size:.66rem;font-weight:700;color:#fff;background:rgba(229,9,20,.14);border:1px solid rgba(229,9,20,.35);padding:3px 10px;border-radius:20px;width:max-content'; c.textContent = (window._isFullAdmin ? '👑 ' : '') + post; document.getElementById('sbAside').insertBefore(c, document.getElementById('sbAside').firstChild); }
 }
-function fillPostSelect() { const sel = document.getElementById('modNewPost'); if (sel && !sel.options.length) sel.innerHTML = ['ceo', 'moderator', 'friend', 'founder'].map(k => `<option value="${k}" ${k === 'moderator' ? 'selected' : ''}>${POSTS[k].ico} ${POSTS[k].n}</option>`).join(''); }
+function fillPostSelect() {
+  const sel = document.getElementById('modNewPost'); if (!sel) return;
+  const posts = window._isFullAdmin ? ['ceo', 'moderator', 'friend', 'founder'] : ['moderator', 'friend'];
+  sel.innerHTML = posts.map(k => `<option value="${k}" ${k === 'moderator' ? 'selected' : ''}>${POSTS[k].ico} ${POSTS[k].n}</option>`).join('');
+}
 function initModeratorAccess() {
   fillPostSelect();
-  if (window._isFullAdmin) {
-    const btn = document.getElementById('sbModBtn');
-    if (btn) btn.style.display = 'flex';
-  }
+  const btn = document.getElementById('sbModBtn');
+  if (btn) btn.style.display = window._perm('staff') ? 'flex' : 'none';
 }
 
 async function inviteModerator() {
   const email = document.getElementById('modEmail').value.trim().toLowerCase();
   const msgEl = document.getElementById('modMsg');
   msgEl.style.display = 'block';
-
-  if (!email || !/\S+@\S+/.test(email)) {
-    msgEl.style.color = '#ff6b6b'; msgEl.textContent = '❌ Please enter a valid email'; return;
-  }
-
-  if (document.getElementById('modNewPost')?.value === 'friend') {
-    const f = await partnerApi({ action: 'vip_add', email });
-    msgEl.style.color = f?.ok ? 'var(--green)' : '#ff6b6b';
-    msgEl.textContent = f?.ok ? `✅ ${f.name} added as Friend — they now see the "Paid access" switch in their profile menu` : '❌ Could not add (see the message above)';
-    if (f?.ok) { document.getElementById('modEmail').value = ''; loadModerators(); }
-    return;
-  }
-
-  // Use RPC function — bypasses RLS (direct UPDATE fails due to profiles_update_own policy)
-  const { data, error } = await getSB().rpc('set_user_moderator', { target_email: email });
-
-  if (error) {
-    msgEl.style.color = '#ff6b6b';
-    msgEl.textContent = '❌ ' + error.message;
-    return;
-  }
-
-  if (!data?.success) {
-    msgEl.style.color = '#f5c518';
-    msgEl.textContent = '⚠️ ' + (data?.error || 'Unknown error');
-    return;
-  }
-
-  msgEl.style.color = 'var(--green)';
-  // apply the chosen post (Founder / CEO / Access Agent / Moderator)
+  if (!email || !/\S+@\S+/.test(email)) { msgEl.style.color = '#ff6b6b'; msgEl.textContent = '❌ Please enter a valid email'; return; }
   const post = document.getElementById('modNewPost')?.value || 'moderator';
-  const { data: prof } = await getSB().from('profiles').select('id').eq('email', email).limit(1);
-  const uid = prof && prof[0] && prof[0].id;
-  let ok = true;
-  if (uid) {
-    if (post === 'founder') ok = !!(await partnerApi({ action: 'make_founder', user_id: uid }))?.ok;
-    else ok = !!(await partnerApi({ action: 'perms_set', user_id: uid, post, perms: (window._presets || {})[post] || {} }))?.ok;
-  }
-  msgEl.style.color = ok ? 'var(--green)' : '#f5c518';
-  msgEl.textContent = ok ? `✅ ${data.name || email} added as ${POSTS[post].n}` : `⚠️ ${data.name || email} was added, but the post could not be saved. Pick it below and press Save.`;
-  document.getElementById('modEmail').value = '';
-  loadModerators();
+  if (post === 'founder' && !confirm('Make this person a Founder? They get FULL access, including this Staff page.')) return;
+  const d = await partnerApi(post === 'friend' ? { action: 'vip_add', email } : { action: 'staff_add', email, post });
+  msgEl.style.color = d?.ok ? 'var(--green)' : '#ff6b6b';
+  msgEl.textContent = d?.ok ? `✅ ${d.name} added as ${POSTS[post].n}` + (post === 'friend' ? ' — they now see the "Paid access" switch in their profile menu' : '') : '❌ Could not add (see the message above)';
+  if (d?.ok) { document.getElementById('modEmail').value = ''; loadModerators(); }
 }
 
 async function loadModerators() {
   const el = document.getElementById('modList'); if (!el) return;
-  const { data } = await getSB()
-    .from('profiles')
-    .select('id,name,email,role,is_admin,created_at')
-    .or('role.eq.moderator,is_admin.eq.true')
-    .order('created_at');
-  if (!data?.length) { el.innerHTML = `<div style="font-size:.8rem;color:var(--muted);padding:12px 0">No staff yet.</div>`; return; }
-  const pd = await partnerApi({ action: 'perms_list' });
-  const saved = {}; (pd?.rows || []).forEach(r => { saved[r.user_id] = r; });
-  const presets = pd?.presets || window._presets || {};
-  window._presets = presets;
-  const warn = pd?.missing_table ? `<div style="background:rgba(245,197,24,.1);border:1px solid rgba(245,197,24,.3);color:#f5c518;border-radius:6px;padding:9px 12px;font-size:.76rem;margin-bottom:10px">Could not load the saved access settings. Reload; if it keeps happening tell the developer.</div>` : '';
-  const sw = (id, on, label, hint) => `<label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:7px 0;border-top:1px solid rgba(255,255,255,.05)">
-      <input type="checkbox" id="${id}" ${on ? 'checked' : ''} onchange="modCount(this.id.split('_')[1])" style="margin-top:3px;accent-color:#E50914;width:16px;height:16px;flex-shrink:0">
+  const d = await partnerApi({ action: 'staff_list' });
+  if (!d) { el.innerHTML = `<div style="font-size:.8rem;color:#ff6b6b;padding:12px 0">Could not load the team. Reload the page.</div>`; return; }
+  window._presets = d.presets || window._presets || {};
+  const iAmFounder = !!window._isFullAdmin;
+  const sw = (id, on, label, hint, dis) => `<label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:7px 0;border-top:1px solid rgba(255,255,255,.05)">
+      <input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''} onchange="modCount(this.id.split('_')[1])" style="margin-top:3px;accent-color:#E50914;width:16px;height:16px;flex-shrink:0">
       <span><span style="font-size:.8rem;font-weight:600;color:#fff">${label}</span><br><span style="font-size:.7rem;color:var(--muted)">${hint}</span></span></label>`;
-  el.innerHTML = warn + data.map(u => {
-    const nm = ptEsc(u.name || u.email || 'Unknown');
-    if (u.is_admin || u.role === 'admin') return `<div style="display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:8px;flex-wrap:wrap">
-      <div style="width:36px;height:36px;border-radius:6px;background:#E50914;display:flex;align-items:center;justify-content:center;font-weight:800">${nm[0].toUpperCase()}</div>
-      <div style="flex:1;min-width:100px"><div style="font-size:.86rem;font-weight:700;color:#fff">${nm}</div><div style="font-size:.7rem;color:var(--muted)">${ptEsc(u.email || '')}</div></div>
-      <span style="background:rgba(229,9,20,.12);border:1px solid rgba(229,9,20,.3);color:#E50914;font-size:.65rem;font-weight:700;padding:2px 9px;border-radius:20px">👑 FOUNDER · full access</span></div>`;
-    const sv = saved[u.id], post = POSTS[sv?.post] ? sv.post : 'moderator';
-    const perms = sv ? sv.perms : (presets.moderator || {});
-    return `<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:10px" data-uid="${u.id}">
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <div style="width:36px;height:36px;border-radius:6px;background:#2196F3;display:flex;align-items:center;justify-content:center;font-weight:800">${nm[0].toUpperCase()}</div>
-        <div style="flex:1;min-width:100px"><div style="font-size:.86rem;font-weight:700;color:#fff">${nm}</div><div style="font-size:.7rem;color:var(--muted)">${ptEsc(u.email || '')}</div></div>
-        <select id="mpost_${u.id}" class="fi" style="width:auto;padding:6px 10px" onchange="modPostChange('${u.id}')">
-          ${['ceo', 'moderator', 'founder'].concat(post === 'agent' ? ['agent'] : []).map(k => `<option value="${k}" ${k === post ? 'selected' : ''}>${POSTS[k].ico} ${POSTS[k].n}</option>`).join('')}
-        </select>
-        <button onclick="removeModerator('${u.id}','${nm.replace(/['"&<>]/g, '')}')" style="background:rgba(229,9,20,.08);border:1px solid rgba(229,9,20,.2);color:#ff6b6b;padding:5px 12px;border-radius:5px;cursor:pointer;font-size:.74rem;font-family:'Barlow',sans-serif">Remove</button>
-      </div>
+  const head = (u, right) => { const nm = ptEsc(u.name || u.email || 'Unknown'); return `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <div style="width:36px;height:36px;border-radius:6px;background:${u.founder ? '#E50914' : '#2196F3'};display:flex;align-items:center;justify-content:center;font-weight:800">${nm[0].toUpperCase()}</div>
+      <div style="flex:1;min-width:100px"><div style="font-size:.86rem;font-weight:700;color:#fff">${nm}</div><div style="font-size:.7rem;color:var(--muted)">${ptEsc(u.email || '')}</div></div>${right}</div>`; };
+  const pill = (txt, red) => `<span style="background:${red ? 'rgba(229,9,20,.12)' : 'rgba(33,150,243,.1)'};border:1px solid ${red ? 'rgba(229,9,20,.3)' : 'rgba(33,150,243,.25)'};color:${red ? '#E50914' : '#64b5f6'};font-size:.65rem;font-weight:700;padding:2px 9px;border-radius:20px">${txt}</span>`;
+  el.innerHTML = d.staff.map(u => {
+    if (u.founder) return `<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:8px">${head(u, pill('👑 FOUNDER · full access', true))}</div>`;
+    const post = POSTS[u.post] ? u.post : 'moderator';
+    const locked = !iAmFounder && post === 'ceo';          // a CEO cannot edit another CEO
+    const opts = (iAmFounder ? ['ceo', 'moderator', 'founder'] : ['moderator']).concat(post === 'agent' ? ['agent'] : []);
+    if (locked) return `<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:8px">${head(u, pill('💼 CEO', false))}</div>`;
+    const nmq = (u.name || u.email || '').replace(/['"&<>]/g, '');
+    return `<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:10px">
+      ${head(u, `<select id="mpost_${u.id}" class="fi" style="width:auto;padding:6px 10px" onchange="modPostChange('${u.id}')">${[...new Set(opts.concat([post]))].map(k => `<option value="${k}" ${k === post ? 'selected' : ''}>${POSTS[k].ico} ${POSTS[k].n}</option>`).join('')}</select>
+        <button onclick="removeModerator('${u.id}','${nmq}')" style="background:rgba(229,9,20,.08);border:1px solid rgba(229,9,20,.2);color:#ff6b6b;padding:5px 12px;border-radius:5px;cursor:pointer;font-size:.74rem;font-family:'Barlow',sans-serif">Remove</button>`)}
       <div id="mnote_${u.id}" style="font-size:.72rem;color:#f5c518;margin:10px 0 6px">${POSTS[post].note}</div>
       <details style="border:1px solid rgba(255,255,255,.08);border-radius:6px;padding:0 12px;background:rgba(255,255,255,.02)">
         <summary id="mcnt_${u.id}" style="cursor:pointer;padding:9px 0;font-size:.78rem;font-weight:600;color:#fff;list-style:none"></summary>
-        <div style="padding-bottom:6px">${PERM_LABELS.map(([k, l, h]) => sw('mp_' + u.id + '_' + k, perms[k] === true, l, h)).join('')}</div>
+        <div style="padding-bottom:6px">${PERM_LABELS.filter(([k]) => iAmFounder || k !== 'staff').map(([k, l, h]) => sw('mp_' + u.id + '_' + k, u.perms[k] === true, l, h)).join('')}</div>
       </details>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="btn-add" onclick="modSave('${u.id}')" style="padding:7px 18px">💾 Save access</button>
         <button class="btn-sec" onclick="modPostChange('${u.id}')" style="padding:7px 14px" title="Reset the toggles to what is recommended for this post">↺ Use recommended</button>
       </div></div>`;
   }).join('');
-  data.forEach(u => { if (!(u.is_admin || u.role === 'admin')) modCount(u.id); });
+  d.staff.forEach(u => { if (!u.founder) modCount(u.id); });
   // 🎁 Friends: normal users who only get the "Paid access" switch
   const fr = await partnerApi({ action: 'vip_list' });
   const fl = fr?.rows || [];
@@ -2772,13 +2730,14 @@ async function removeFriend(uid) {
   if (d?.ok) { showToast('✅ Removed'); loadModerators(); }
 }
 function modCount(uid) {
-  const on = PERM_LABELS.filter(([k]) => document.getElementById('mp_' + uid + '_' + k)?.checked).length;
+  const boxes = PERM_LABELS.map(([k]) => document.getElementById('mp_' + uid + '_' + k)).filter(Boolean);
+  const on = boxes.filter(c => c.checked).length;
   const el = document.getElementById('mcnt_' + uid);
-  if (el) el.innerHTML = `Fine-tune access <span style="color:var(--muted);font-weight:500">· ${on} of ${PERM_LABELS.length} on</span> <span style="float:right;color:var(--muted)">▾</span>`;
+  if (el) el.innerHTML = `Fine-tune access <span style="color:var(--muted);font-weight:500">· ${on} of ${boxes.length} on</span> <span style="float:right;color:var(--muted)">▾</span>`;
 }
 function modPostChange(uid) {
   const post = document.getElementById('mpost_' + uid).value, pr = post === 'founder' ? null : ((window._presets || {})[post] || {});
-  PERM_LABELS.forEach(([k]) => { const c = document.getElementById('mp_' + uid + '_' + k); if (c) { c.checked = pr ? pr[k] === true : true; c.disabled = !pr; c.onchange = () => modCount(uid); } });
+  PERM_LABELS.forEach(([k]) => { const c = document.getElementById('mp_' + uid + '_' + k); if (c) { c.checked = pr ? pr[k] === true : true; c.disabled = !pr; } });
   const n = document.getElementById('mnote_' + uid); if (n) n.textContent = POSTS[post].note;
   modCount(uid);
 }
@@ -2794,16 +2753,10 @@ async function modSave(uid) {
   const d = await partnerApi({ action: 'perms_set', user_id: uid, post, perms });
   if (d?.ok) showToast('✅ Access saved. It applies the next time they open or refresh the panel.');
 }
-
 async function removeModerator(uid, name) {
-  // Use RPC — bypasses RLS
-  const { data, error } = await getSB().rpc('remove_user_moderator', { target_uid: uid });
-  if (error || !data?.success) {
-    showToast('❌ ' + (error?.message || data?.error || 'Failed'));
-    return;
-  }
-  showToast(`✅ Removed ${name}'s moderator access`);
-  loadModerators();
+  if (!confirm('Remove ' + name + ' from the team?')) return;
+  const d = await partnerApi({ action: 'staff_remove', user_id: uid });
+  if (d?.ok) { showToast('✅ Removed ' + name); loadModerators(); }
 }
 
 // ─────────────────────────────────────────
