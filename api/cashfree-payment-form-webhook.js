@@ -337,6 +337,12 @@ async function handler(req, res) {
       }]),
     }).catch((e) => console.error('cashfree-payment-form-webhook: notification insert failed', e));
 
+    // Tell the staff (e-mail + push) — this is the path real orders take. Never breaks the payment flow; waits at most ~8 s.
+    if (newStatus === 'paid') {
+      try { await require('../lib/staff-alerts').orderPaid({ ...row, payment_status: 'paid' }); }
+      catch (e) { console.error('cashfree-payment-form-webhook: staff alert failed', e && e.message); }
+    }
+
     res.status(200).json({ received: true, status: newStatus, request_id: row.id, auto_granted: !!paidUrl });
   } catch (err) {
     console.error('cashfree-payment-form-webhook error:', err);
