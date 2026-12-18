@@ -36,6 +36,7 @@ module.exports = async function handler(req, res) {
     if (!(me && (me.is_admin === true || me.role === 'admin' || me.role === 'moderator'))) {
       return res.status(403).json({ error: 'Staff only' });
     }
+    { const A = await require('../lib/partner-common').staffAccess(caller.id); if (!A || !A.perms.requests) return res.status(403).json({ error: 'You do not have access to orders. Ask the Founder to turn it on.' }); }
 
     const [eRes, rRes] = await Promise.all([
       fetch(`${SUPABASE_URL}/rest/v1/movie_paid_embeds?select=tmdb_id,media_type,paid_url&limit=3000`, { headers: H }),
