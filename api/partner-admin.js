@@ -44,6 +44,33 @@ module.exports = async function handler(req, res) {
       const rows = (Array.isArray(r.data) ? r.data : []).map(x => ({ user_id: String(x.key).slice(6), post: x.value && x.value.post, perms: (x.value && x.value.perms) || {} }));
       return res.status(200).json({ rows, presets: C.PRESETS, keys: C.PERM_KEYS, missing_table: !r.ok });
     }
+    if (b.action === 'vip_list') {
+      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
+      const r = await C.sb('partner_settings?key=like.vip:*&select=key');
+      const ids = (Array.isArray(r.data) ? r.data : []).map(x => String(x.key).slice(4));
+      let people = [];
+      if (ids.length) { const p = await C.sb(`profiles?id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,name,email`); people = Array.isArray(p.data) ? p.data : []; }
+      return res.status(200).json({ rows: ids.map(id => ({ user_id: id, ...(people.find(x => x.id === id) || {}) })) });
+    }
+    if (b.action === 'vip_add') {
+      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
+      const email = String(b.email || '').trim().toLowerCase();
+      if (!/^\S+@\S+$/.test(email)) return res.status(400).json({ error: 'Enter a valid e-mail' });
+      const p = await C.sb(`profiles?email=ilike.${encodeURIComponent(email)}&select=id,name,role,is_admin&limit=1`);
+      const row = Array.isArray(p.data) ? p.data[0] : null;
+      if (!row) return res.status(404).json({ error: 'No XwerseMovies account with this e-mail. They must sign up first.' });
+      if (row.is_admin === true || row.role === 'admin' || row.role === 'moderator') return res.status(400).json({ error: 'This person is already staff.' });
+      const r = await C.sb('partner_settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key: 'vip:' + row.id, value: { on: true }, updated_at: new Date().toISOString() } });
+      if (!r.ok) return res.status(500).json({ error: 'Could not save' });
+      return res.status(200).json({ ok: true, name: row.name || email });
+    }
+    if (b.action === 'vip_remove') {
+      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
+      const uid = String(b.user_id || '');
+      if (!/^[0-9a-f-]{36}$/i.test(uid)) return res.status(400).json({ error: 'Bad user' });
+      await C.sb(`partner_settings?key=eq.${encodeURIComponent('vip:' + uid)}`, { method: 'DELETE' });
+      return res.status(200).json({ ok: true });
+    }
     if (b.action === 'make_founder') {
       if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
       const uid = String(b.user_id || '');
