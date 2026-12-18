@@ -40,8 +40,9 @@ module.exports = async function handler(req, res) {
     if (b.action === 'perms_me') return res.status(200).json({ role: A.role, post: A.post, perms: A.perms, presets: C.PRESETS, keys: C.PERM_KEYS });
     if (b.action === 'perms_list') {
       if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
-      const r = await C.sb('staff_perms?select=user_id,post,perms');
-      return res.status(200).json({ rows: Array.isArray(r.data) ? r.data : [], presets: C.PRESETS, keys: C.PERM_KEYS, missing_table: !r.ok });
+      const r = await C.sb('partner_settings?key=like.staff:*&select=key,value');
+      const rows = (Array.isArray(r.data) ? r.data : []).map(x => ({ user_id: String(x.key).slice(6), post: x.value && x.value.post, perms: (x.value && x.value.perms) || {} }));
+      return res.status(200).json({ rows, presets: C.PRESETS, keys: C.PERM_KEYS, missing_table: !r.ok });
     }
     if (b.action === 'perms_set') {
       if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
@@ -49,11 +50,11 @@ module.exports = async function handler(req, res) {
       if (!/^[0-9a-f-]{36}$/i.test(uid)) return res.status(400).json({ error: 'Bad user' });
       const post = C.PRESETS[b.post] ? b.post : 'moderator';
       const perms = {}; C.PERM_KEYS.forEach(k => { perms[k] = !!(b.perms && b.perms[k] === true); });
-      const r = await C.sb('staff_perms?on_conflict=user_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { user_id: uid, post, perms, updated_at: new Date().toISOString() } });
+      const r = await C.sb('partner_settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key: 'staff:' + uid, value: { post, perms }, updated_at: new Date().toISOString() } });
       if (!r.ok) {
         const why = String((r.data && (r.data.message || r.data.hint || r.data.details)) || r.status || '').slice(0, 160);
         console.error('perms_set failed', r.status, JSON.stringify(r.data).slice(0, 300));
-        return res.status(500).json({ error: 'Could not save (' + why + '). ' + (/schema cache|does not exist|relation/i.test(why) ? 'Run sql/staff_perms.sql in Supabase, wait 10 seconds, try again.' : '') });
+        return res.status(500).json({ error: 'Could not save (' + why + '). ' + (/schema cache|does not exist|relation/i.test(why) ? 'Try again in a few seconds.' : '') });
       }
       return res.status(200).json({ ok: true });
     }
