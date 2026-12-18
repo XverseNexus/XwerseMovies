@@ -951,16 +951,9 @@ async function initNavAvatar(avatarElId = 'navAvatar') {
       const isAdmin = p?.is_admin || p?.role === 'admin' || p?.role === 'moderator';
       if (isAdmin) {
         const b = menu.querySelector('#xvm-admin-btn'); if (b) b.style.display='flex';
-        const t = menu.querySelector('#xvm-staff-btn'); if (t) t.style.display='flex';
-        // an "Access Agent" works from a direct link — no Admin Panel entry in their menu
-        if (!(p?.is_admin || p?.role === 'admin')) {
-          getSB().auth.getSession().then(({ data: s }) => {
-            const tk = s && s.session && s.session.access_token; if (!tk) return;
-            return fetch('/api/partner-admin', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tk }, body: JSON.stringify({ action: 'perms_me' }) })
-              .then(r => r.json()).then(d => { if (d && d.post === 'agent' && b) b.style.display = 'none'; });
-          }).catch(() => {});
-        }
       }
+      // "Paid access" switch: staff, and "Friends" the Founder added (they get NO admin panel)
+      Staff.isStaff().then(ok => { if (ok) { const t = menu.querySelector('#xvm-staff-btn'); if (t) t.style.display='flex'; } });
     });
 
     menu.innerHTML = `
@@ -2721,7 +2714,7 @@ window.XPlay = XPlay;   // the player (an iframe layer) reaches it as window.par
    OFF (default): staff use the site exactly like a normal user.
    ON: every paid movie / series / season the admin uploaded plays for them and is marked red.
    The switch is only a preference stored on this device; the paid links themselves come from
-   /api/staff-paid-links, which answers 403 to anyone who is not admin / moderator.
+   /api/staff-paid-links, which answers 403 to anyone who is not staff or a Founder-approved "Friend".
    ═══════════════════════════════════════════════════════════ */
 const Staff = {
   KEY: 'xv_staff_paid',
@@ -2736,7 +2729,15 @@ const Staff = {
         const uid = s && s.session && s.session.user && s.session.user.id;
         if (!uid) return false;
         const p = await Auth.getProfile(uid);
-        return !!(p && (p.is_admin || p.role === 'admin' || p.role === 'moderator'));
+        if (p && (p.is_admin || p.role === 'admin' || p.role === 'moderator')) return true;
+        // a "Friend"? asked once an hour per user (cached on this device) so normal users cost nothing
+        const ck = 'xv_vip_' + uid;
+        try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now() - c.t < 3600000) return !!c.v; } catch (e) {}
+        const tok = s.session.access_token;
+        const r = await fetch('/api/staff-paid-links', { method: 'POST', headers: { Authorization: 'Bearer ' + tok } });
+        const v = r.ok;
+        try { localStorage.setItem(ck, JSON.stringify({ v, t: Date.now() })); } catch (e) {}
+        return v;
       } catch (e) { return false; }
     })());
   },
