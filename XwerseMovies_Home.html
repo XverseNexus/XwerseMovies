@@ -489,7 +489,16 @@ let _cachedRowData = null;
   _cachedRowData = { adminMovies, trending, topRated, popular, hindi, south, tv, becauseYouLiked, topPicks, actionGenre, comedyGenre, thrillerGenre };
 
   // Hero: prefer admin-featured, fallback TMDB trending
-  const heroSrc = featured.length ? featured : (trending?.results || []).slice(0,7).map(TMDB.normalize);
+  // A trending title that is ALSO in our own library must play OUR embed (not the generic vidsrc fallback), so merge the library row in.
+  const _own = new Map((adminMovies || []).filter(x => x && x.tmdb_id).map(x => [(x.type === 'tv' ? 'tv' : 'movie') + ':' + x.tmdb_id, x]));
+  const _withOwn = (t) => {
+    const d = _own.get((t.type === 'tv' ? 'tv' : 'movie') + ':' + t.tmdb_id);
+    if (!d) return t;
+    const o = { ...t };
+    for (const k in d) { if (d[k] !== null && d[k] !== undefined && d[k] !== '') o[k] = d[k]; }
+    return o;
+  };
+  const heroSrc = featured.length ? featured : (trending?.results || []).slice(0,7).map(TMDB.normalize).map(_withOwn);
   buildHero(heroSrc);
 
   // Rows
