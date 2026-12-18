@@ -23,15 +23,39 @@ module.exports = async function handler(req, res) {
   try {
     const user = await C.getUser(req);
     if (!user) return res.status(401).json({ error: 'Login required' });
-    const role = await C.staffRole(user.id);
-    if (!role) return res.status(403).json({ error: 'Staff only' });
+    const A = await C.staffAccess(user.id);
+    if (!A) return res.status(403).json({ error: 'Staff only' });
+    const role = A.role;
     const isAdmin = role === 'admin';
-    const adminOnly = () => { if (!isAdmin) { res.status(403).json({ error: 'Only the admin can do this' }); return true; } return false; };
     const logIt = (sid, action, detail) => C.sb('settlement_log', { method: 'POST', body: { settlement_id: sid || null, actor: user.id, action, detail: detail || null } });
     const b = req.body || {};
+    // ── what each action needs (Founder always passes) ──
+    const NEED = { settings_get: 'partner', settings_set: 'settings', settle_preview: 'partner', settle_save: 'settle', settle_list: 'partner', settle_approve: 'settle', settle_voe_paid: 'settle',
+      settle_log: 'partner', partners_list: 'partner', partner_set_status: 'payouts', payouts_list: 'partner', payout_mark_paid: 'payouts', payout_reject: 'payouts', titles_list: 'partner',
+      titles_set: 'settings', mail_status: 'mail', mail_history: 'mail', mail_test: 'mail', mail_blast: 'mail', report: 'partner' };
+    const need = NEED[b.action];
+    if (need && !isAdmin && !A.perms[need]) return res.status(403).json({ error: 'You do not have access to this. Ask the Founder to turn it on.' });
+
+    // ── access toggles: everyone reads their own; only the Founder reads/edits all ──
+    if (b.action === 'perms_me') return res.status(200).json({ role: A.role, post: A.post, perms: A.perms, presets: C.PRESETS, keys: C.PERM_KEYS });
+    if (b.action === 'perms_list') {
+      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
+      const r = await C.sb('staff_perms?select=user_id,post,perms');
+      return res.status(200).json({ rows: Array.isArray(r.data) ? r.data : [], presets: C.PRESETS, keys: C.PERM_KEYS, missing_table: !r.ok });
+    }
+    if (b.action === 'perms_set') {
+      if (!isAdmin) return res.status(403).json({ error: 'Only the Founder can do this' });
+      const uid = String(b.user_id || '');
+      if (!/^[0-9a-f-]{36}$/i.test(uid)) return res.status(400).json({ error: 'Bad user' });
+      const post = C.PRESETS[b.post] ? b.post : 'moderator';
+      const perms = {}; C.PERM_KEYS.forEach(k => { perms[k] = !!(b.perms && b.perms[k] === true); });
+      const r = await C.sb('staff_perms?on_conflict=user_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { user_id: uid, post, perms, updated_at: new Date().toISOString() } });
+      if (!r.ok) return res.status(500).json({ error: 'Could not save. Did you run sql/staff_perms.sql in Supabase?' });
+      return res.status(200).json({ ok: true });
+    }
     // strict money input: a number or numeric string, never null / '' / NaN
     const amt = (v) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 1e7 ? Number(v) : null;
-    const maskAddr = (a) => isAdmin || !a ? a : '••••' + String(a).slice(-4);
+    const maskAddr = (a) => isAdmin || A.perms.payouts || !a ? a : '••••' + String(a).slice(-4);
 
     if (b.action === 'status') {
       const r = await C.sb(`partners?user_id=eq.${user.id}&select=code,status`);
@@ -60,7 +84,6 @@ module.exports = async function handler(req, res) {
     }
 
     if (b.action === 'settings_set') {
-      if (adminOnly()) return;
       const num = (v, lo, hi) => { const n = Number(v); return n >= lo && n <= hi ? n : null; };
       const cur = await S.getSettings();
       const next = {
@@ -151,7 +174,6 @@ module.exports = async function handler(req, res) {
     }
 
     if (b.action === 'settle_approve') {
-      if (adminOnly()) return;
       const id = parseInt(b.id, 10);
       const r = await C.sb(`settlements?id=eq.${id}&select=id,status,entered_by,week_end,updated_at,partners_total,lines_count,voe_total_usd`);
       const st = Array.isArray(r.data) ? r.data[0] : null;
@@ -172,7 +194,6 @@ module.exports = async function handler(req, res) {
     }
 
     if (b.action === 'settle_voe_paid') {
-      if (adminOnly()) return;
       const id = parseInt(b.id, 10), paid = b.paid !== false;
       const r = await C.sb(`settlements?id=eq.${id}&select=id,status`);
       const st = Array.isArray(r.data) ? r.data[0] : null;
@@ -217,7 +238,6 @@ module.exports = async function handler(req, res) {
     }
 
     if (b.action === 'partner_set_status') {
-      if (adminOnly()) return;
       if (!['active', 'hold', 'banned'].includes(b.status)) return res.status(400).json({ error: 'Bad status' });
       await C.sb(`partners?user_id=eq.${encodeURIComponent(b.partner_id)}`, { method: 'PATCH', body: { status: b.status } });
       await logIt(null, 'partner_status', { partner_id: b.partner_id, status: b.status });
@@ -237,7 +257,7 @@ module.exports = async function handler(req, res) {
         lines.push(...await C.sbAll(`settlement_lines?partner_id=in.(${chunk})&select=partner_id,amount_usd,settlements!inner(status)`, 30000, 'settlement_id.asc,partner_id.asc'));
       }
       return res.status(200).json({ role, open: rows.filter(r => r.status === 'requested').length, payouts: rows.map(r => {
-        if (!isAdmin && r.payout_address) r = { ...r, payout_address: maskAddr(r.payout_address) };
+        if (!isAdmin && !A.perms.payouts && r.payout_address) r = { ...r, payout_address: maskAddr(r.payout_address) };
         const n = named.find(x => x.partner_id === r.partner_id) || {}, pi = pinfo.find(x => x.user_id === r.partner_id) || {};
         const mine = paidAll.filter(x => x.partner_id === r.partner_id);
         return { ...r, code: n.code, name: n.name, email: n.email, partner_status: n.status, joined: pi.created_at,
@@ -247,7 +267,6 @@ module.exports = async function handler(req, res) {
     }
 
     if (b.action === 'payout_mark_paid' || b.action === 'payout_reject') {
-      if (adminOnly()) return;
       const id = parseInt(b.id, 10);
       const r = await C.sb(`payouts?id=eq.${id}&select=id,status`);
       const p = Array.isArray(r.data) ? r.data[0] : null;
@@ -272,7 +291,7 @@ module.exports = async function handler(req, res) {
     // ── order alerts: web-push devices of admins / moderators ──
     if (b.action === 'push_key') return res.status(200).json({ configured: P.configured(), public_key: P.publicKey() });
     if (b.action === 'push_genkeys') {
-      if (adminOnly()) return;
+      if (!isAdmin) return res.status(403).json({ error: 'Only the founder can do this' });
       if (P.configured()) return res.status(400).json({ error: 'Push keys are already set in Vercel. Delete VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY there first if you really want new ones (all devices must then re-enable alerts).' });
       return res.status(200).json(P.generateKeys());
     }
@@ -288,15 +307,13 @@ module.exports = async function handler(req, res) {
       return res.status(200).json(r);
     }
 
-    if (b.action === 'mail_status') { if (adminOnly()) return; return res.status(200).json(await MS.status()); }
-    if (b.action === 'mail_history') { if (adminOnly()) return; return res.status(200).json({ rows: await MS.history() }); }
+    if (b.action === 'mail_status') { return res.status(200).json(await MS.status()); }
+    if (b.action === 'mail_history') { return res.status(200).json({ rows: await MS.history() }); }
     if (b.action === 'mail_test') {
-      if (adminOnly()) return;
       const r = await MS.sendTest(user);
       return r.ok ? res.status(200).json({ ok: true, to: user.email }) : res.status(500).json({ error: 'Test mail failed: ' + r.error });
     }
     if (b.action === 'mail_blast') {
-      if (adminOnly()) return;
       const r = await MS.blast(b.limit);
       if (r.error) {
         if (r.items) return res.status(200).json({ sent: 0, failed: r.items.length, items: r.items, note: r.error });
@@ -308,7 +325,6 @@ module.exports = async function handler(req, res) {
     }
 
     if (b.action === 'titles_set') {
-      if (adminOnly()) return;
       const tmdb = parseInt(b.tmdb_id, 10);
       if (!tmdb) return res.status(400).json({ error: 'Enter a valid TMDB id' });
       const type = b.media_type === 'tv' ? 'tv' : 'movie';
