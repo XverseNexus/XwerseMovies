@@ -57,6 +57,7 @@ module.exports = async function handler(req, res) {
     const me = Array.isArray(roleRows) ? roleRows[0] : null;
     const allowed = me && (me.is_admin === true || me.role === 'admin' || me.role === 'moderator');
     if (!allowed) return res.status(403).json({ error: 'Admins only' });
+    { const A = await require('../lib/partner-common').staffAccess(caller.id); if (!A || !A.perms.notify) return res.status(403).json({ error: 'You cannot send notifications. Ask the Founder to turn it on.' }); }
 
     const { title, type, image_url } = req.body || {};
     if (!title || typeof title !== 'string') {
