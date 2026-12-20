@@ -740,7 +740,9 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
           <button class="btn-add" style="background:#333;display:none" id="mailStop" onclick="_mailStop=true">Stop</button>
           <button class="btn-add" onclick="mailBlast()" id="mailBtn">Send invites now</button>
           <button class="btn-add" style="background:#333" onclick="mailLoad()">Refresh</button>
+          <button class="btn-add" style="background:#333" id="mailAutoBtn" onclick="mailAutoToggle()">Auto-invite: OFF</button>
         </div>
+        <div style="font-size:.72rem;color:rgba(255,255,255,.45);margin-top:6px">Auto-invite watches "Still to invite" every few seconds and sends at once. It runs only while this Admin page is open. (New users already get their welcome mail + invite automatically on their first login.)</div>
         <div id="mailLog" style="margin-top:14px;max-height:260px;overflow:auto;background:#101010;border-radius:8px;padding:10px 12px;font-size:.78rem;line-height:1.7;font-family:monospace;display:none"></div>
         <div style="margin-top:14px;font-size:.78rem;color:rgba(255,255,255,.55)">Recent sent (last 100): <a href="#" onclick="mailHist();return false" style="color:#46d369">show / refresh</a></div>
         <div id="mailHist" style="margin-top:6px;max-height:220px;overflow:auto;font-size:.76rem;line-height:1.7;display:none"></div>
@@ -1223,11 +1225,15 @@ async function mailLoad() {
   box.style.display = 'block';
   const d = await partnerApi({ action: 'mail_status' }); const el = document.getElementById('mailStatus');
   if (!d) { el.textContent = 'Could not load. Did you run sql/mail_stage1.sql in Supabase?'; return; }
+  mailPaintStatus(d);
+  mailReport();
+}
+function mailPaintStatus(d) {
+  const el = document.getElementById('mailStatus'); if (!el) return;
   el.innerHTML = (d.configured ? '' : '<div style="color:#f5c518">⚠️ Mail is OFF — the server cannot see: <b>' + (d.missing && d.missing.length ? d.missing.join(', ') : '?') + '</b>. Add it in the Vercel PROJECT (xverse-movies) → Environment Variables, then redeploy.</div>') +
     'Users with verified e-mail: <b>' + d.total_users + '</b> · already invited: <b>' + d.already_invited + '</b> · partners: <b>' + d.partners + '</b> · unsubscribed: <b>' + d.opted_out + '</b><br>' +
     'Still to invite: <b style="color:#46d369">' + d.pending + '</b> · sent today: <b>' + d.sent_today + '</b> / daily limit ' + d.daily_cap + ' · can send now: <b>' + d.can_send_now + '</b>';
   document.getElementById('mailLimit').value = Math.max(1, Math.min(100, d.can_send_now || 1));
-  mailReport();
 }
 var _KIND = { welcome: 'Welcome', partner_invite: 'Partner invite', order_alert: 'Order alert (staff)', test: 'Test', other: 'Other' };
 var _PROV = { sendpulse: 'SendPulse', gmail: 'Gmail (backup)', none: '⚠ Not sent' };
@@ -1258,6 +1264,41 @@ async function mailReport() {
   h += '<div style="font-size:.68rem;color:rgba(255,255,255,.35);margin-top:6px">' + ptEsc(d.tracking_note || '') + '</div>';
   el.innerHTML = h;
 }
+var _auto = false, _autoTimer = null, _mailBusy = false;
+function mailAutoPaint() { const b = document.getElementById('mailAutoBtn'); if (!b) return; b.textContent = 'Auto-invite: ' + (_auto ? 'ON' : 'OFF'); b.style.background = _auto ? '#1f7a3a' : '#333'; }
+function mailAutoToggle() {
+  _auto = !_auto; mailAutoPaint();
+  try { localStorage.setItem('xv_mail_auto', _auto ? '1' : '0'); } catch (e) {}
+  clearTimeout(_autoTimer);
+  if (_auto) { mailLogLine('▶ Auto-invite ON — checking every few seconds', '#f5c518'); mailAutoTick(); } else mailLogLine('⏹ Auto-invite OFF', '#f5c518');
+}
+async function mailAutoTick() {
+  clearTimeout(_autoTimer);
+  if (!_auto) return;
+  let wait = 10000;
+  try {
+    if (!_mailBusy && !document.hidden) {
+      _mailBusy = true;
+      const { data: sess } = await getSB().auth.getSession(); const token = sess?.session?.access_token;
+      const call = async function (p) { const r = await fetch('/api/partner-admin', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify(p) }); return r.ok ? await r.json() : null; };
+      const d = await call({ action: 'mail_status' });
+      if (d) {
+        mailPaintStatus(d);
+        if (d.pending > 0 && d.can_send_now > 0 && !d.blocked_until) {
+          const b = await call({ action: 'mail_blast', limit: Math.min(5, d.can_send_now, d.pending) });
+          if (b && b.items && b.items.length) {
+            b.items.forEach(function (it) { mailLogLine((it.ok ? '✅ ' : '❌ ') + it.email + (it.ok ? ' — invite sent' : ' — failed: ' + (it.error || '')), it.ok ? '#46d369' : '#ff6b6b'); });
+            wait = (b.sent ? 1500 : 30000);   // more to send → go again quickly; everything failed → back off
+            mailReport();
+          } else { wait = 15000; }
+        } else if (d.blocked_until) { wait = 60000; }
+      } else { wait = 30000; }
+      _mailBusy = false;
+    }
+  } catch (e) { _mailBusy = false; wait = 30000; }
+  _autoTimer = setTimeout(mailAutoTick, wait);
+}
+(function () { try { if (localStorage.getItem('xv_mail_auto') === '1') { _auto = true; setTimeout(function () { mailAutoPaint(); mailAutoTick(); }, 4000); } } catch (e) {} })();
 async function mailTest() {
   const d = await partnerApi({ action: 'mail_test' });
   if (d) showToast('✅ Test mails sent to ' + d.to + ' (check Inbox + Spam)');
@@ -1274,7 +1315,7 @@ async function mailBlast() {
   if (left < 1) return;
   if (!confirm('Send the Partner Program invite to up to ' + left + ' users now? You can press Stop any time.')) return;
   const btn = document.getElementById('mailBtn'), stop = document.getElementById('mailStop');
-  btn.disabled = true; stop.style.display = 'inline-block'; _mailStop = false;
+  btn.disabled = true; stop.style.display = 'inline-block'; _mailStop = false; _mailBusy = true;
   let ok = 0, bad = 0;
   mailLogLine('▶ Started — up to ' + left + ' invites', '#f5c518');
   while (left > 0 && !_mailStop) {
@@ -1288,7 +1329,7 @@ async function mailBlast() {
     if (!d.sent && d.failed) { mailLogLine('✖ Every mail in this batch failed — stopped', '#ff6b6b'); break; }
   }
   mailLogLine((_mailStop ? '⏹ Stopped' : '■ Finished') + ' — sent ' + ok + ', failed ' + bad, '#f5c518');
-  btn.disabled = false; stop.style.display = 'none';
+  btn.disabled = false; stop.style.display = 'none'; _mailBusy = false;
   mailLoad(); mailHist();
 }
 async function mailHist() {
