@@ -733,6 +733,7 @@ nav{background:#111;border-bottom:1px solid var(--border);padding:0 22px;height:
         <div class="fc-title"><div class="fc-ico">✉️</div> E-mails (welcome + Partner Program invite)</div>
         <div style="font-size:.8rem;color:rgba(255,255,255,.55);margin-bottom:12px;line-height:1.6">New users get a welcome mail + a Partner Program invite automatically on their first login. Use this to invite your <b>existing</b> users in daily batches (each user is mailed only once; partners and people who unsubscribed are skipped).</div>
         <div id="mailStatus" style="font-size:.85rem;line-height:1.8;margin-bottom:12px">Loading…</div>
+        <div id="mailReport" style="margin-bottom:14px"></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <button class="btn-add" onclick="mailTest()">Send test to myself</button>
           <input type="number" id="mailLimit" class="fi" value="30" min="1" max="200" style="flex:0 0 90px" title="How many to invite now">
@@ -1226,6 +1227,36 @@ async function mailLoad() {
     'Users with verified e-mail: <b>' + d.total_users + '</b> · already invited: <b>' + d.already_invited + '</b> · partners: <b>' + d.partners + '</b> · unsubscribed: <b>' + d.opted_out + '</b><br>' +
     'Still to invite: <b style="color:#46d369">' + d.pending + '</b> · sent today: <b>' + d.sent_today + '</b> / daily limit ' + d.daily_cap + ' · can send now: <b>' + d.can_send_now + '</b>';
   document.getElementById('mailLimit').value = Math.max(1, Math.min(100, d.can_send_now || 1));
+  mailReport();
+}
+var _KIND = { welcome: 'Welcome', partner_invite: 'Partner invite', order_alert: 'Order alert (staff)', test: 'Test', other: 'Other' };
+var _PROV = { sendpulse: 'SendPulse', gmail: 'Gmail (backup)', none: '⚠ Not sent' };
+async function mailReport() {
+  const el = document.getElementById('mailReport'); if (!el) return;
+  const d = await partnerApi({ action: 'mail_report' }); if (!d) return;
+  const th = 'style="text-align:left;padding:6px 8px;color:rgba(255,255,255,.5);font-weight:600;font-size:.7rem;text-transform:uppercase;letter-spacing:.5px"';
+  const td = 'style="padding:7px 8px;border-top:1px solid rgba(255,255,255,.06)"';
+  let h = '<div style="font-size:.74rem;font-weight:700;letter-spacing:1px;color:rgba(255,255,255,.5);text-transform:uppercase;margin-bottom:6px">Mails by sender</div>';
+  if (d.missing_table) h += '<div style="color:#f5c518;font-size:.78rem;margin-bottom:8px">Counts are off: run <b>sql/mail_events.sql</b> in Supabase once. Mails still go out normally.</div>';
+  h += '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem"><tr><th ' + th + '>Sender</th><th ' + th + '>Status</th><th ' + th + '>Last hour</th><th ' + th + '>24 h</th><th ' + th + '>7 days</th><th ' + th + '>30 days</th><th ' + th + '>Failed (30 d)</th></tr>';
+  d.providers.forEach(function (p) {
+    const st = p.name === 'none' ? '' : (p.configured ? '<span style="color:#46d369">● on</span>' : '<span style="color:#888">○ not set up</span>');
+    const hr = p.hourly_limit ? p.h1 + ' / ' + p.hourly_limit : p.h1;
+    const hot = p.hourly_limit && p.h1 >= p.hourly_limit * 0.9 ? 'color:#f5a623;font-weight:700;' : '';
+    h += '<tr><td ' + td + '><b>' + ptEsc(_PROV[p.name] || p.name) + '</b>' + (p.from ? '<div style="font-size:.68rem;color:rgba(255,255,255,.4)">' + ptEsc(p.from) + '</div>' : '') + '</td><td ' + td + '>' + st + '</td><td ' + td.replace('padding:7px 8px;', 'padding:7px 8px;' + hot) + '>' + hr + '</td><td ' + td + '><b>' + p.h24 + '</b></td><td ' + td + '>' + p.d7 + '</td><td ' + td + '>' + p.d30 + '</td><td ' + td + '>' + (p.failed ? '<span style="color:#ff6b6b">' + p.failed + '</span>' : '0') + '</td></tr>';
+  });
+  h += '</table></div>';
+  const ks = Object.keys(d.kinds || {});
+  h += '<div style="margin-top:10px;font-size:.8rem;line-height:1.8">By type (24 h / 30 days): ' + (ks.length ? ks.map(function (k) { return '<b>' + ptEsc(_KIND[k] || k) + '</b> ' + d.kinds[k].d24 + ' / ' + d.kinds[k].d30; }).join(' · ') : '<span style="color:rgba(255,255,255,.4)">nothing tracked yet</span>') + '</div>';
+  h += '<div style="font-size:.8rem;margin-top:2px">Gmail backup took over from SendPulse: <b>' + d.fallbacks + '</b> time(s) in 30 days</div>';
+  h += '<div style="margin-top:8px;font-size:.76rem"><a href="#" onclick="var e=document.getElementById(\'mailRecent\');e.style.display=e.style.display===\'block\'?\'none\':\'block\';return false" style="color:#46d369">Show / hide the last 100 mails</a></div>';
+  h += '<div id="mailRecent" style="display:none;margin-top:6px;max-height:260px;overflow:auto;font-size:.74rem;line-height:1.7;background:#101010;border-radius:8px;padding:8px 12px">' +
+    (d.recent.length ? d.recent.map(function (r) {
+      const via = r.ok ? ptEsc(_PROV[r.provider] || r.provider) + (r.fallback_from ? ' <span style="color:#f5a623">(after ' + ptEsc(r.fallback_from) + ' failed)</span>' : '') : '<span style="color:#ff6b6b">failed</span> ' + ptEsc(r.error || '');
+      return '<div>' + ptEsc(new Date(r.created_at).toLocaleString('en-GB')) + ' · <b>' + ptEsc(_KIND[r.kind] || r.kind) + '</b> → ' + ptEsc(r.to_email || '') + ' · ' + via + '</div>';
+    }).join('') : '<span style="color:rgba(255,255,255,.4)">Nothing yet.</span>') + '</div>';
+  h += '<div style="font-size:.68rem;color:rgba(255,255,255,.35);margin-top:6px">' + ptEsc(d.tracking_note || '') + '</div>';
+  el.innerHTML = h;
 }
 async function mailTest() {
   const d = await partnerApi({ action: 'mail_test' });
