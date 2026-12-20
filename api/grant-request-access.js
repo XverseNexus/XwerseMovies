@@ -139,7 +139,26 @@ module.exports = async function handler(req, res) {
       }).catch(e => console.error('grant-request-access: notification failed (non-fatal)', e));
     }
 
-    return res.status(200).json({ success: true, status: patch.status });
+    // E-mail the buyer (first time access is given only). Best effort: never blocks or fails the grant.
+    let emailed = false;
+    if (action === 'grant' && notif) {
+      try {
+        const M = require('../lib/mailer');
+        if (M.configured()) {
+          let to = row.user_email, name = '';
+          const pr = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(row.user_id)}&select=name,email`, { headers: H });
+          const pj = pr.ok ? await pr.json() : [];
+          if (Array.isArray(pj) && pj[0]) { to = to || pj[0].email; name = String(pj[0].name || '').split(' ')[0]; }
+          if (to) {
+            const r = await Promise.race([M.sendBatch([{ kind: 'access_ready', to, ...M.accessMail({ name, title: row.title }) }]), new Promise(ok => setTimeout(() => ok({ ok: false, error: 'timeout' }), 8000))]);
+            emailed = !!r.ok;
+            if (!r.ok) console.error('grant-request-access: buyer e-mail failed', r.error);
+          }
+        }
+      } catch (e) { console.error('grant-request-access: buyer e-mail error (non-fatal)', e && e.message); }
+    }
+
+    return res.status(200).json({ success: true, status: patch.status, emailed });
   } catch (err) {
     console.error('grant-request-access error:', err);
     return res.status(500).json({ error: 'Unexpected server error' });
