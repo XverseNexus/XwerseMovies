@@ -32,7 +32,7 @@ module.exports = async function handler(req, res) {
     // ── what each action needs (Founder always passes) ──
     const NEED = { settings_get: 'partner', settings_set: 'settings', settle_preview: 'partner', settle_save: 'settle', settle_list: 'partner', settle_approve: 'settle', settle_voe_paid: 'settle',
       settle_log: 'partner', partners_list: 'partner', partner_set_status: 'payouts', payouts_list: 'partner', payout_mark_paid: 'payouts', payout_reject: 'payouts', titles_list: 'partner',
-      titles_set: 'settings', mail_status: 'mail', mail_history: 'mail', mail_test: 'mail', mail_blast: 'mail', report: 'partner' };
+      titles_set: 'settings', mail_status: 'mail', mail_report: 'mail', mail_history: 'mail', mail_test: 'mail', mail_blast: 'mail', report: 'partner' };
     const need = NEED[b.action];
     if (need && !isAdmin && !A.perms[need]) return res.status(403).json({ error: 'You do not have access to this. Ask the Founder to turn it on.' });
 
@@ -393,6 +393,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (b.action === 'mail_status') { return res.status(200).json(await MS.status()); }
+    if (b.action === 'mail_report') { return res.status(200).json(await MS.report()); }
     if (b.action === 'mail_history') { return res.status(200).json({ rows: await MS.history() }); }
     if (b.action === 'mail_test') {
       const r = await MS.sendTest(user);
