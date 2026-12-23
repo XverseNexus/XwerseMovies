@@ -64,6 +64,7 @@ module.exports = async function handler(req, res) {
 
     // ── Input ──
     const { id, action, watch_url } = req.body || {};
+    const why = ['better', 'audio', 'fixed', 'episodes'].includes((req.body || {}).why) ? req.body.why : '';   // reason for a link UPDATE (staff picks it)
     if (!id || !/^[0-9a-f-]{8,}$/i.test(String(id))) return res.status(400).json({ error: 'Invalid request id' });
     if (action !== 'grant' && action !== 'reject' && action !== 'delete') return res.status(400).json({ error: 'Invalid action' });
 
@@ -101,7 +102,7 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ success: true, deleted: true, cleared_embeds: cleared, other_orders: others });
     }
 
-    let patch, notif;
+    let patch, notif, updateWhy = '';
     if (action === 'grant') {
       if (!validWatchLinks(watch_url)) {
         return res.status(400).json({ error: 'Invalid watch link(s). Use https:// links, one per line (E1 https://… for episodes).' });
@@ -113,6 +114,11 @@ module.exports = async function handler(req, res) {
           title: 'Your request is ready',
           body: `"${row.title}" is ready to watch. Open My Requests and tap Watch Now.`,
         };
+      } else if (why && patch.watch_url !== String(row.watch_url || '').trim()) {
+        // a real LINK UPDATE with a reason picked by staff → tell the buyer what improved (same wording as the e-mail)
+        updateWhy = why;
+        const U = require('../lib/mailer').updateCopy(why, row.title);
+        notif = { title: U.head, body: U.line };
       }
     } else {
       if (!A.perms.refund) return res.status(403).json({ error: 'You cannot reject / refund orders. Ask the Founder to turn it on.' });
@@ -139,7 +145,7 @@ module.exports = async function handler(req, res) {
       }).catch(e => console.error('grant-request-access: notification failed (non-fatal)', e));
     }
 
-    // E-mail the buyer (first time access is given only). Best effort: never blocks or fails the grant.
+    // E-mail the buyer (first time access is given, or a link update with a reason). Best effort: never blocks or fails the grant.
     let emailed = false;
     if (action === 'grant' && notif) {
       try {
@@ -150,7 +156,8 @@ module.exports = async function handler(req, res) {
           const pj = pr.ok ? await pr.json() : [];
           if (Array.isArray(pj) && pj[0]) { to = to || pj[0].email; name = String(pj[0].name || '').split(' ')[0]; }
           if (to) {
-            const r = await Promise.race([M.sendBatch([{ kind: 'access_ready', to, ...M.accessMail({ name, title: row.title }) }]), new Promise(ok => setTimeout(() => ok({ ok: false, error: 'timeout' }), 8000))]);
+            const mailBody = updateWhy ? M.updateMail({ name, title: row.title, why: updateWhy }) : M.accessMail({ name, title: row.title });
+            const r = await Promise.race([M.sendBatch([{ kind: updateWhy ? 'access_updated' : 'access_ready', to, ...mailBody }]), new Promise(ok => setTimeout(() => ok({ ok: false, error: 'timeout' }), 8000))]);
             emailed = !!r.ok;
             if (!r.ok) console.error('grant-request-access: buyer e-mail failed', r.error);
           }
