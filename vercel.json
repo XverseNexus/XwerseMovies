@@ -253,6 +253,10 @@
       "destination": "/XwerseMovies_Refund.html"
     },
     {
+      "source": "/DMCA",
+      "destination": "/XwerseMovies_DMCA.html"
+    },
+    {
       "source": "/Delivery",
       "destination": "/XwerseMovies_Delivery.html"
     },
@@ -430,6 +434,16 @@
     {
       "source": "/XwerseMovies_Delivery.html",
       "destination": "/Delivery",
+      "permanent": true
+    },
+    {
+      "source": "/XwerseMovies_DMCA.html",
+      "destination": "/DMCA",
+      "permanent": true
+    },
+    {
+      "source": "/dmca",
+      "destination": "/DMCA",
       "permanent": true
     },
     {
