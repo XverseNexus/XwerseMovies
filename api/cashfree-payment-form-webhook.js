@@ -78,6 +78,20 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+// "Your order is ready" e-mail to the buyer. Best effort: never throws, waits at most ~8 s.
+async function mailBuyer(row) {
+  try {
+    const M = require('../lib/mailer');
+    if (!M.configured() || !row.user_email) return;
+    const name = String(row.user_name || '').trim().split(/\s+/)[0];
+    const r = await Promise.race([
+      M.sendBatch([{ kind: 'access_ready', to: row.user_email, ...M.accessMail({ name, title: row.title }) }]),
+      new Promise((ok) => setTimeout(() => ok({ ok: false, error: 'timeout' }), 8000)),
+    ]);
+    if (!r.ok) console.error('cashfree-payment-form-webhook: buyer e-mail failed', r.error);
+  } catch (e) { console.error('cashfree-payment-form-webhook: buyer e-mail error (non-fatal)', e && e.message); }
+}
+
 async function handler(req, res) {
   console.log('cashfree-payment-form-webhook: invoked', { method: req.method });
 
@@ -339,8 +353,14 @@ async function handler(req, res) {
 
     // Tell the staff (e-mail + push) — this is the path real orders take. Never breaks the payment flow; waits at most ~8 s.
     if (newStatus === 'paid') {
-      try { await require('../lib/staff-alerts').orderPaid({ ...row, payment_status: 'paid' }); }
-      catch (e) { console.error('cashfree-payment-form-webhook: staff alert failed', e && e.message); }
+      const jobs = [
+        Promise.resolve()
+          .then(() => require('../lib/staff-alerts').orderPaid({ ...row, payment_status: 'paid' }))
+          .catch((e) => console.error('cashfree-payment-form-webhook: staff alert failed', e && e.message)),
+      ];
+      // Auto-granted orders never pass through "Give Access", so the buyer's "order is ready" e-mail is sent here.
+      if (paidUrl) jobs.push(mailBuyer(row));
+      await Promise.all(jobs);
     }
 
     res.status(200).json({ received: true, status: newStatus, request_id: row.id, auto_granted: !!paidUrl });
