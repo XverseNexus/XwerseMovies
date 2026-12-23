@@ -112,7 +112,7 @@ module.exports = async function handler(req, res) {
       if (row.status !== 'completed') {
         notif = {
           title: 'Your request is ready',
-          body: `"${row.title}" is ready to watch. Open My Requests and tap Watch Now.`,
+          body: `"${row.title}" is ready to watch. Open My Purchases and tap Watch Now.`,
         };
       } else if (why && patch.watch_url !== String(row.watch_url || '').trim()) {
         // a real LINK UPDATE with a reason picked by staff → tell the buyer what improved (same wording as the e-mail)
