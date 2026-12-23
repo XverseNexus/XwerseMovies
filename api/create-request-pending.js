@@ -128,8 +128,8 @@ module.exports = async function handler(req, res) {
     if (dup) {
       res.status(409).json({
         error: dup.status === 'completed'
-          ? 'You have already requested this — it is ready in My Requests.'
-          : 'You have already requested this and paid for it. It is being processed — see My Requests.',
+          ? 'You have already requested this — it is ready in My Purchases.'
+          : 'You have already requested this and paid for it. It is being processed — see My Purchases.',
         already_requested: true,
         request_id: dup.id,
       });
