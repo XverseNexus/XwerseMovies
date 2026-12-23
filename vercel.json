@@ -8,6 +8,12 @@
     },
     "api/cashfree-request-webhook.js": {
       "maxDuration": 30
+    },
+    "api/cashfree-payment-form-webhook.js": {
+      "maxDuration": 30
+    },
+    "api/grant-request-access.js": {
+      "maxDuration": 30
     }
   },
   "cleanUrls": false,
