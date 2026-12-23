@@ -1235,7 +1235,7 @@ function mailPaintStatus(d) {
     'Still to invite: <b style="color:#46d369">' + d.pending + '</b> · sent today: <b>' + d.sent_today + '</b> / daily limit ' + d.daily_cap + ' · can send now: <b>' + d.can_send_now + '</b>';
   document.getElementById('mailLimit').value = Math.max(1, Math.min(100, d.can_send_now || 1));
 }
-var _KIND = { access_ready: 'Order ready (buyer)', welcome: 'Welcome', partner_invite: 'Partner invite', order_alert: 'Order alert (staff)', test: 'Test', other: 'Other' };
+var _KIND = { access_updated: 'Link updated (buyer)', access_ready: 'Order ready (buyer)', welcome: 'Welcome', partner_invite: 'Partner invite', order_alert: 'Order alert (staff)', test: 'Test', other: 'Other' };
 var _PROV = { sendpulse: 'SendPulse', gmail: 'Gmail (backup)', none: '⚠ Not sent' };
 async function mailReport() {
   const el = document.getElementById('mailReport'); if (!el) return;
@@ -2931,6 +2931,12 @@ function reqCardHTML(r) {
       </div>`}
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;width:100%">
         ${(done || !window._perm('refund')) ? '' : `<button onclick="rejectReq('${r.id}')" style="background:rgba(229,9,20,.12);border:1px solid rgba(229,9,20,.4);color:#ff6b6b;padding:9px 16px;border-radius:5px;font-weight:600;font-size:.8rem;cursor:pointer">❌ Reject &amp; refund</button>`}
+        ${done ? `<select id="reqWhy-${r.id}" title="What changed? The buyer gets an e-mail + notification saying so." style="background:#1b1b1b;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:5px;padding:9px 10px;font-size:.78rem">
+          <option value="better">📧 Better quality &amp; audio</option>
+          <option value="audio">📧 More audio options added</option>
+          <option value="fixed">📧 Fixed a broken link</option>
+          ${r.request_type === 'movie' ? '' : '<option value="episodes">📧 New episodes added</option>'}
+          <option value="">🔕 Small edit — don't notify</option></select>` : ''}
         <button class="btn-add" onclick="grantAccess('${r.id}')">${done ? '💾 Update link' : '✅ Give Access'}</button>
       </div>`}
       ${window._perm('delete_order') ? `<div style="width:100%;display:flex;justify-content:flex-end;border-top:1px dashed rgba(255,255,255,.08);padding-top:10px">
@@ -2981,9 +2987,10 @@ async function grantAccess(id) {
   if (!links) { showToast('❌ Paste the watch link first'); return; }
   const wl = Xwerse.parseEpisodeLinks(links);
   if (wl.bad.length) { showToast('❌ Line ' + wl.bad.join(', ') + ' is not valid. Use: E1 https://… or S1E1 https://…'); return; }
-  const out = await callRequestApi({ id, action: 'grant', watch_url: links });
+  const why = document.getElementById(`reqWhy-${id}`)?.value || '';
+  const out = await callRequestApi({ id, action: 'grant', watch_url: links, why });
   if (!out) return;
-  showToast('✅ Access given — the user has been notified');
+  showToast(why ? '✅ Link updated — the buyer was told what changed' : '✅ Saved');
   loadRequests();
 }
 
