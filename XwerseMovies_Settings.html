@@ -880,7 +880,7 @@ async function deleteAccount() {
   if (!ok2) return;
   const subj = encodeURIComponent('Account deletion request');
   const body = encodeURIComponent('Please delete my XwerseMovies account.\n\nAccount email: ' + (currentUser.email || '') + '\nUser id: ' + currentUser.id + '\n\nI understand this is permanent.');
-  window.location.href = 'mailto:vconic3@gmail.com?subject=' + subj + '&body=' + body;
+  window.location.href = 'mailto:xwersesupport@gmail.com?subject=' + subj + '&body=' + body;
   showToast('📧 Send the email that just opened. We delete the account within 7 days and confirm by reply.', 7000);
 }
 
