@@ -2568,17 +2568,21 @@ const XView = {
       this._end(true);
       if (!meta || !meta.tmdb_id) return;
       const adblock = await XAd.detect();
-      this._adblock = adblock; this._sec = 0; this._pinged = false; this._id = null;
+      this._adblock = adblock; this._sec = 0; this._pinged = false; this._id = null; this._engaged = false;
       const d = await this._post({ phase: 'start', tmdb_id: meta.tmdb_id, type: meta.type, season: meta.season || null, episode: meta.episode || null, host: meta.host || '', adblock });
       if (!d || !d.id) return;
       this._id = d.id;
       this._timer = setInterval(() => {
-        if (document.visibilityState === 'visible') this._sec++;
+        // Count only after the viewer has clicked / tapped into the video player (an open but never-played page is not a view).
+        // The embed is cross-origin, so "the player iframe took focus" is the only signal we get.
+        if (!this._engaged && this._inPlayer()) this._engaged = true;
+        if (this._engaged && document.visibilityState === 'visible') this._sec++;
         if (!this._pinged && this._sec >= 60) { this._pinged = true; this._post({ phase: 'ping', id: this._id, seconds: this._sec, adblock: this._adblock }).catch(() => {}); }
       }, 1000);
       if (!this._bound) {
         this._bound = true;
         window.addEventListener('pagehide', () => this._end(false));
+        window.addEventListener('blur', () => { if (this._inPlayer()) this._engaged = true; });   // catches the click at once
       }
     } catch (e) {}
   },
@@ -2589,6 +2593,7 @@ const XView = {
     if (!this._tok) return;                                  // synchronous on purpose: the page may be closing
     try { fetch('/api/partner', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + this._tok }, body: JSON.stringify({ action: 'track', phase: 'end', id, seconds: this._sec, adblock: this._adblock }) }).catch(() => {}); } catch (e) {}
   },
+  _inPlayer() { const a = document.activeElement; return !!a && a.tagName === 'IFRAME' && a.id === 'stFrame'; },
   hostOf(url) { try { return new URL(url, location.href).hostname; } catch (e) { return ''; } },
 };
 
