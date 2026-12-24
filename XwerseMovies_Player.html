@@ -302,14 +302,15 @@ const $ = (id) => document.getElementById(id);
   let movie = null;
   if (movieId) movie = await DB.getMovie(parseInt(movieId));
 
-  // Opened from a bare /watch/… link (refresh, shared link): look the title up ourselves
-  if (!movie && !p.get('title') && p.get('tmdb_id')) {
+  // No library id in the link: ALWAYS check our library first, so an uploaded title plays our own link (not the web player)
+  if (!movie && p.get('tmdb_id')) {
     const tid = parseInt(p.get('tmdb_id')), ty = p.get('type') === 'tv' ? 'tv' : 'movie';
     try {
       const { data } = await getSB().from('movies').select('*').eq('tmdb_id', tid).eq('type', ty).limit(1);
       if (data && data[0]) movie = data[0];
     } catch (e) {}
-    if (!movie) {
+    // bare /watch/… link (refresh, shared link) for a title we don't have: take the details from TMDB
+    if (!movie && !p.get('title')) {
       let t = {};
       try { t = (ty === 'tv' ? await TMDB.tvDetails(tid) : await TMDB.movieDetails(tid)) || {}; } catch (e) {}
       movie = {
