@@ -293,7 +293,7 @@ async function stats(user, b) {
   const days = {}, tit = {}, cty = {};
   let est = 0, counted = 0;
   for (const v of vs) {
-    if (v.media_type === 'tv' && !C.viewEligible(promS, cfg.promo_hosts, v)) continue;   // series episode not served from our free host → earns nothing
+    if (!C.viewEligible(promS, cfg.promo_hosts, v)) continue;   // not served from our free host → earns nothing
     counted++;
     const e = rate(v.country) * share; est += e;
     const d = days[v.day] = days[v.day] || { day: v.day, views: 0, est: 0 }; d.views++; d.est += e;
