@@ -578,12 +578,11 @@ const CATS = [
   currentUser = await requireAuth();
   if (!currentUser) return;
 
-  await initNavAvatar('navAvatar');
-  await initNavAvatar('mnavProfileAvatar');   // mobile bottom-nav Profile tab (Task: real-Netflix mobile nav)
+  initNavAvatar('navAvatar');
+  initNavAvatar('mnavProfileAvatar');   // mobile bottom-nav Profile tab (Task: real-Netflix mobile nav)
   if (typeof XvNotif !== 'undefined') XvNotif.init(currentUser.id);
-  await ML.init(currentUser.id);
   Ratings.injectStyles();
-  await Ratings.init(currentUser.id);
+  await Promise.all([ML.init(currentUser.id), Ratings.init(currentUser.id)]);   // together, not one after the other
   XMatch.init(currentUser.id);
 
   buildCats();
