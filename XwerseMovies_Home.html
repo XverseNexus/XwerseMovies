@@ -428,65 +428,54 @@ let _cachedRowData = null;
   if (!currentUser) return;
 
   currentProfile = Session.getProfile();
-  await initNavAvatar('navAvatar');
-  await initNavAvatar('mnavProfileAvatar');   // mobile bottom-nav Profile tab (Task: real-Netflix mobile nav)
+  initNavAvatar('navAvatar');
+  initNavAvatar('mnavProfileAvatar');   // mobile bottom-nav Profile tab (Task: real-Netflix mobile nav)
 
   // Init notification panel
   if (typeof XvNotif !== 'undefined') XvNotif.init(currentUser.id);
 
-  // BUG 1 FIX: ML.init must run BEFORE Promise.all and NOT inside it.
-  // When it was inside Promise.all its return value (void/undefined) was
-  // assigned to adminMovies, shifting all remaining results by one slot.
-  await ML.init(currentUser.id);
+  // Start every request right away, in parallel. A slow or failed one must not hold back the page.
+  const safe = (p, fallback) => Promise.resolve(p).catch(e => { console.error('home load:', e); return fallback; });
   Ratings.injectStyles();
-  await Ratings.init(currentUser.id);
+  const mlReady      = safe(ML.init(currentUser.id));
+  const ratingsReady = safe(Ratings.init(currentUser.id));
   XMatch.init(currentUser.id);
-  const topSeeds     = (typeof XPrefs !== 'undefined' && XPrefs.get('personalized') === false) ? [] : Ratings.getTopLikedSeeds(3);   // Settings → Privacy: personalised rows can be turned off
-  const dislikedKeys = Ratings.getDislikedSet();
-  // With 2+ liked titles, "Top Picks" (multi-seed) is strictly richer than
-  // "Because You Liked X" (single-seed) and would be near-duplicate content,
-  // so only fetch whichever one actually applies — avoids a wasted TMDB call too.
-  const useTopPicks = topSeeds.length >= 2;
 
-  // Load everything in parallel — 14 promises, 14 destructured vars
-  const [
-    featured,
-    cwItems,
-    adminMovies,
-    trending,
-    topRated,
-    popular,
-    hindi,
-    south,
-    tv,
-    becauseYouLiked,
-    topPicks,
-    actionGenre,
-    comedyGenre,
-    thrillerGenre,
-    t10Movies,
-    t10TV,
-  ] = await Promise.all([
-    DB.getFeatured(),
-    DB.getContinueWatching(currentUser.id),
-    DB.getAllMovies(),
-    TMDB.trending(),
-    TMDB.topMovies(),
-    TMDB.popularMov(),
-    TMDB.hindiMovies(),
-    TMDB.southMovies(),
-    TMDB.popularTV(),
-    (!useTopPicks && topSeeds.length) ? TMDB.similarTo(topSeeds[0].tmdbId, topSeeds[0].mediaType) : Promise.resolve(null),
-    useTopPicks ? TMDB.topPicksFor(topSeeds, { dislikedKeys }) : Promise.resolve([]),
-    TMDB.byGenre(28),    // Action & Adventure
-    TMDB.byGenre(35),    // Comedy
-    TMDB.byGenre(27),    // Horror/Thriller
-    XTop10.list('movie', 'GLOBAL', 'day'),
-    XTop10.list('tv', 'GLOBAL', 'day'),
+  // Stage 1: what is visible first (hero, Continue Watching, My List, Trending)
+  const firstP = Promise.all([
+    safe(DB.getFeatured(), []),
+    safe(DB.getContinueWatching(currentUser.id), []),
+    safe(DB.getAllMovies(), []),
+    safe(TMDB.trending(), null),
   ]);
-  window._top10 = { movie: t10Movies, tv: t10TV };
+  // Stage 2: rows further down
+  const restP = Promise.all([
+    safe(TMDB.topMovies(), null),
+    safe(TMDB.popularMov(), null),
+    safe(TMDB.hindiMovies(), null),
+    safe(TMDB.southMovies(), null),
+    safe(TMDB.popularTV(), null),
+    safe(TMDB.byGenre(28), null),    // Action & Adventure
+    safe(TMDB.byGenre(35), null),    // Comedy
+    safe(TMDB.byGenre(27), null),    // Horror/Thriller
+    safe(XTop10.list('movie', 'GLOBAL', 'day'), []),
+    safe(XTop10.list('tv', 'GLOBAL', 'day'), []),
+  ]);
+  const personalP = ratingsReady.then(() => {
+    const topSeeds     = (typeof XPrefs !== 'undefined' && XPrefs.get('personalized') === false) ? [] : Ratings.getTopLikedSeeds(3);   // Settings → Privacy: personalised rows can be turned off
+    const dislikedKeys = Ratings.getDislikedSet();
+    // With 2+ liked titles, "Top Picks" (multi-seed) is strictly richer than
+    // "Because You Liked X" (single-seed) and would be near-duplicate content,
+    // so only fetch whichever one actually applies — avoids a wasted TMDB call too.
+    const useTopPicks = topSeeds.length >= 2;
+    return Promise.all([
+      (!useTopPicks && topSeeds.length) ? safe(TMDB.similarTo(topSeeds[0].tmdbId, topSeeds[0].mediaType), null) : null,
+      useTopPicks ? safe(TMDB.topPicksFor(topSeeds, { dislikedKeys }), []) : [],
+    ]);
+  });
 
-  _cachedRowData = { adminMovies, trending, topRated, popular, hindi, south, tv, becauseYouLiked, topPicks, actionGenre, comedyGenre, thrillerGenre };
+  const [[featured, cwItems, adminMovies, trending]] = await Promise.all([firstP, mlReady, ratingsReady]);
+  _cachedRowData = { adminMovies, trending };
 
   // Hero: prefer admin-featured, fallback TMDB trending
   // A trending title that is ALSO in our own library must play OUR embed (not the generic vidsrc fallback), so merge the library row in.
@@ -501,26 +490,19 @@ let _cachedRowData = null;
   const heroSrc = featured.length ? featured : (trending?.results || []).slice(0,7).map(TMDB.normalize).map(_withOwn);
   buildHero(heroSrc);
 
-  // Rows
-  buildRows(
-  cwItems,
-  ML.getData(),    // ← replaces myListItems
-  adminMovies,
-  trending,
-  topRated,
-  popular,
-  hindi,
-  south,
-  tv,
-  becauseYouLiked,
-  topPicks,
-  actionGenre,
-  comedyGenre,
-  thrillerGenre
-);
+  // Rows: first what we already have
+  buildRows(cwItems, ML.getData(), adminMovies, trending);
 
   // Opened from a shared link (?t=<tmdb id>&type=movie|tv) → show that title's details
   openSharedTitle(adminMovies);
+
+  // …then the full page
+  const [[topRated, popular, hindi, south, tv, actionGenre, comedyGenre, thrillerGenre, t10Movies, t10TV], [becauseYouLiked, topPicks]] = await Promise.all([restP, personalP]);
+  window._top10 = { movie: t10Movies, tv: t10TV };
+  _cachedRowData = { adminMovies, trending, topRated, popular, hindi, south, tv, becauseYouLiked, topPicks, actionGenre, comedyGenre, thrillerGenre };
+  const y = window.scrollY;
+  buildRows(cwItems, ML.getData(), adminMovies, trending, topRated, popular, hindi, south, tv, becauseYouLiked, topPicks, actionGenre, comedyGenre, thrillerGenre);
+  window.scrollTo(0, y);
 
   // Task 14: live sync — if My List or Continue Watching changes in
   // another tab/device, quietly refresh just those two rows here
@@ -588,7 +570,7 @@ function heroImgFor(m) {
   if (_heroPhoneMQ.matches && m.poster_url) {
     return String(m.poster_url).replace(/(\/t\/p\/)w\d+(\/)/, '$1w780$2');
   }
-  return m.backdrop_url || m.poster_url;
+  return String(m.backdrop_url || m.poster_url).replace(/(\/t\/p\/)original(\/)/, '$1w1280$2');
 }
 (_heroPhoneMQ.addEventListener ? _heroPhoneMQ.addEventListener('change', () => { if (heroMovies[heroIdx]) renderHero(heroMovies[heroIdx]); }) : null);
 
