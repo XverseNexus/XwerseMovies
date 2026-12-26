@@ -117,6 +117,7 @@ const XNet = {
   },
   /* TMDB poster / backdrop address → our own domain */
   img(u) {
+    if (typeof u === 'string') u = u.replace(/(image\.tmdb\.org\/t\/p\/|\/_img\/t\/p\/)original\//i, '$1w1280/');   // "original" is many MB; 1280px is enough on any screen we show
     return (XNet.web && typeof u === 'string' && /^https?:\/\/image\.tmdb\.org\//i.test(u))
       ? XNet.origin + '/_img/' + u.replace(/^https?:\/\/image\.tmdb\.org\//i, '') : u;
   },
@@ -632,6 +633,9 @@ const TMDB = {
     url.searchParams.set('api_key', Xwerse.TMDB_KEY);
     Object.entries(params).forEach(([k,v]) => url.searchParams.set(k, v));
     const direct = url.toString();
+    // Same list / details asked again within 10 minutes (other page, Back button) → answer from this tab's cache
+    const ck = 'xvt:' + path + '?' + new URLSearchParams(params).toString();
+    try { const c = JSON.parse(sessionStorage.getItem(ck)); if (c && Date.now() - c.t < 600000) return XKids.resp(c.d); } catch (e) {}
     const tries = [];
     if (XNet.web) tries.push([direct.replace(Xwerse.TMDB_BASE, XNet.origin + '/_tmdb/3'), 8000]);   // our own domain (never blocked)
     tries.push([direct, 6000]);
@@ -639,10 +643,19 @@ const TMDB = {
     for (const [u, ms] of tries) {
       try {
         const r = await fetch(u, { signal: AbortSignal.timeout(ms) });
-        if (r.ok) return XKids.resp(await r.json());
+        if (r.ok) { const d = await r.json(); TMDB._keep(ck, d); return XKids.resp(d); }
       } catch(e) {}
     }
     return null;
+  },
+
+  _keep(k, d) {
+    try {
+      const v = JSON.stringify({ t: Date.now(), d });
+      if (v.length > 150000) return;
+      try { sessionStorage.setItem(k, v); }
+      catch (e) { Object.keys(sessionStorage).filter(x => x.indexOf('xvt:') === 0).forEach(x => sessionStorage.removeItem(x)); sessionStorage.setItem(k, v); }   // full → drop old entries
+    } catch (e) {}
   },
 
   img(path, size = 'w500') {
@@ -659,7 +672,7 @@ const TMDB = {
       rating:       item.vote_average?.toFixed(1),
       overview:     item.overview,
       poster_url:   TMDB.img(item.poster_path),
-      backdrop_url: TMDB.img(item.backdrop_path, 'original'),
+      backdrop_url: TMDB.img(item.backdrop_path, 'w1280'),
       genres:       [],
       genre_ids:    item.genre_ids || [],
       release_date: item.release_date || item.first_air_date || '',
@@ -1550,6 +1563,8 @@ async function rateThumb(el, tmdbId, mediaType, value) {
 //    XCard.top10(m, i, { onOpen:'openModal' })
 // ─────────────────────────────────────────────────────────
 const XCard = {
+  /* cards are small: ask TMDB for a smaller file (other addresses are left as they are) */
+  _size(u, w) { return String(u || '').replace(/(\/t\/p\/)(?:original|w\d+)(\/)/, '$1' + w + '$2'); },
   _stylesInjected: false,
 
   injectStyles() {
@@ -1956,7 +1971,7 @@ html.tv-mode .xc-play,html.tv-mode .xc-add,html.tv-mode .xc-remove-btn,html.tv-m
     const playFn = onPlay || onOpen;
     return `<div class="xc-card" data-mk="${k}" ${XCard._a11yAttrs(m.title)} onclick="${onOpen}(_get(this.dataset.mk))">
       <div class="xc-thumb">
-        <img class="xc-img" src="${m.poster_url||''}" alt="${m.title}" loading="lazy" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.title)}&background=222&color=555&size=400'">
+        <img class="xc-img" src="${XCard._size(m.poster_url, 'w342')}" alt="${m.title}" loading="lazy" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.title)}&background=222&color=555&size=400'">
         ${showBadge ? `<span class="xc-type ${m.type||'movie'}">${isTV?'TV':'MOVIE'}</span>` : ''}
         ${showBadge && rat ? `<span class="xc-rating">★ ${rat}</span>` : ''}
         <div class="xc-overlay">
@@ -1980,7 +1995,7 @@ html.tv-mode .xc-play,html.tv-mode .xc-add,html.tv-mode .xc-remove-btn,html.tv-m
     const playFn = onPlay || onOpen;
     return `<div class="xc-card xc-row" data-mk="${k}" ${XCard._a11yAttrs(m.title)} onclick="${onOpen}(_get(this.dataset.mk))">
       <div class="xc-thumb">
-        <img class="xc-img" src="${m.poster_url||''}" alt="${m.title}" loading="lazy" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.title)}&background=222&color=555'">
+        <img class="xc-img" src="${XCard._size(m.poster_url, 'w342')}" alt="${m.title}" loading="lazy" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.title)}&background=222&color=555'">
         <div class="xc-overlay"><button class="xc-play" data-mk="${k}" onclick="event.stopPropagation();${playFn}(_get(this.dataset.mk))">▶</button></div>
       </div>
       <div class="xc-info">
@@ -2021,7 +2036,7 @@ html.tv-mode .xc-play,html.tv-mode .xc-add,html.tv-mode .xc-remove-btn,html.tv-m
     const sub = subtitle !== null ? subtitle : (isDone ? 'Watched' : (isTV ? `S${lastS} E${lastE} · Continue` : 'Continue watching'));
     return `<div class="xc-cw" data-mk="${k}" ${XCard._a11yAttrs(m.title)} onclick="${onClickPlay}">
       <div class="xc-cw-thumb">
-        <img class="xc-cw-img" src="${m.backdrop_url||m.poster_url||''}" alt="${m.title}" loading="lazy" onerror="this.src='${m.poster_url||''}'">
+        <img class="xc-cw-img" src="${XCard._size(m.backdrop_url||m.poster_url, 'w780')}" alt="${m.title}" loading="lazy" onerror="this.src='${m.poster_url||''}'">
         <div class="xc-cw-playov"><div class="xc-cw-playbtn">▶</div></div>
         <div class="xc-cw-prog" title="Estimated progress — based on time spent, not exact video position"><div class="xc-cw-progfill" style="width:${pct}%"></div></div>
         ${isDone ? `<div class="xc-cw-time" style="color:var(--green)">✓ Done</div>` : (minsLeft > 0 ? `<div class="xc-cw-time">~${minsLeft}m left<i class="xc-cw-est" tabindex="0" role="button" aria-label="Why estimated?" title="Estimated — based on time spent, not exact video position" onclick="event.stopPropagation();showToast('ℹ️ Progress is estimated from time spent watching, not the exact video position')">i</i></div>` : '')}
@@ -2041,7 +2056,7 @@ html.tv-mode .xc-play,html.tv-mode .xc-add,html.tv-mode .xc-remove-btn,html.tv-m
     const k = _reg(m);
     return `<div class="xc-t10" data-mk="${k}" ${XCard._a11yAttrs(m.title)} onclick="${onOpen}(_get(this.dataset.mk))">
       <div class="xc-t10-num" aria-hidden="true">${i+1}</div>
-      <img class="xc-t10-img" src="${m.poster_url||''}" alt="${m.title}" loading="lazy" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.title)}&background=222&color=555&size=200'">
+      <img class="xc-t10-img" src="${XCard._size(m.poster_url, 'w342')}" alt="${m.title}" loading="lazy" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(m.title)}&background=222&color=555&size=200'">
     </div>`;
   },
 };
