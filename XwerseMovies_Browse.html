@@ -488,12 +488,11 @@ function _ac(el){ var m=_get(el.dataset.mk); if(m) addML(m); }
 
 (async()=>{
   currentUser = await requireAuth(); if(!currentUser) return;
-  await initNavAvatar('navAvatar');
-  await initNavAvatar('mnavProfileAvatar');   // mobile bottom-nav Profile tab (Task: real-Netflix mobile nav)
+  initNavAvatar('navAvatar');
+  initNavAvatar('mnavProfileAvatar');   // mobile bottom-nav Profile tab (Task: real-Netflix mobile nav)
   if (typeof XvNotif !== 'undefined') XvNotif.init(currentUser.id);
-  await ML.init(currentUser.id);   // ← centralized My List state
   Ratings.injectStyles();
-  await Ratings.init(currentUser.id);
+  await Promise.all([ML.init(currentUser.id), Ratings.init(currentUser.id)]);   // together, not one after the other
   XMatch.init(currentUser.id);
   const hash = location.hash.replace('#','') || 'tv';
   switchPage(hash);
@@ -532,7 +531,8 @@ async function loadTV(){
   ]);
   const norm = arr => (arr?.results||[]).filter(m=>m.poster_path).map(TMDB.normalize);
   const tnorm = norm(tmdbPop);
-  _bt.tv.db = dbTV; await bT10('tv');
+  _bt.tv.db = dbTV; bT10('tv');   // Top 10 row fills itself; the grid does not wait for it
+  
   tvData = [...dbTV, ...tnorm.filter(t=>!dbTV.find(d=>d.tmdb_id===t.tmdb_id))];
   const hero = tvData.find(m=>m.backdrop_url)||tnorm[0];
   if(hero) setHero('tv',hero);
@@ -562,7 +562,8 @@ async function loadMovies(){
   ]);
   const norm=arr=>(arr?.results||[]).filter(m=>m.poster_path).map(TMDB.normalize);
   const tnorm=norm(tmdbPop);
-  _bt.movie.db = dbMov; await bT10('movie');
+  _bt.movie.db = dbMov; bT10('movie');   // Top 10 row fills itself; the grid does not wait for it
+  
   movData=[...dbMov,...tnorm.filter(t=>!dbMov.find(d=>d.tmdb_id===t.tmdb_id))];
   const hero=movData.find(m=>m.backdrop_url)||tnorm[0];
   if(hero) setHero('mov',hero);
