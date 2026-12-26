@@ -158,7 +158,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:cen
 </div>
 
 <div class="bg-wrap" id="bgWrap">
-  <img class="bg-img active kb" id="bgLayerA" src="https://image.tmdb.org/t/p/original/628Dep6AxEtDxjZoGP78TsOxYbY.jpg" alt="">
+  <img class="bg-img active kb" id="bgLayerA" src="https://image.tmdb.org/t/p/w1280/628Dep6AxEtDxjZoGP78TsOxYbY.jpg" alt="">
   <img class="bg-img" id="bgLayerB" src="" alt="">
   <div class="bg-grad"></div>
   <div class="bg-vignette"></div>
@@ -293,7 +293,7 @@ async function initBgCollage() {
   try {
     const res = await TMDB.trending();
     const backdrops = (res?.results || [])
-      .map(r => TMDB.img(r.backdrop_path, 'original'))
+      .map(r => TMDB.img(r.backdrop_path, 'w1280'))
       .filter(Boolean)
       .slice(0, 8);
     if (backdrops.length < 2) return; // not enough variety — keep the static fallback
